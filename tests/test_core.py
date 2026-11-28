@@ -385,3 +385,10 @@ def test_heartbeat_once_per_day(tmp_path):
     agents.health_check(cfg, store, tg)
     agents.health_check(cfg, store, tg)
     assert len(tg.sent) == 1 and "Καλημέρα" in tg.sent[0]
+
+
+def test_chat_id_from_config_without_discovery(monkeypatch):
+    from scanner import telegram
+    monkeypatch.setattr(telegram, "discover_chat_id", lambda t: "")
+    tg = telegram.Telegram("tok", "7558482516")
+    assert tg.chat_id == "7558482516"
