@@ -132,7 +132,14 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(a.config)
     s = cfg["secrets"]
-    tg = Telegram(s["telegram_token"], s["telegram_chat_id"], dry_run=a.dry_run)
+    # chat id: secret > remembered from an earlier run > config > auto-discovery (getUpdates, last 24h only)
+    store = Store()
+    chat_id = (s["telegram_chat_id"] or store.cursor("telegram_chat_id")
+               or str(cfg.get("telegram", {}).get("chat_id") or ""))
+    tg = Telegram(s["telegram_token"], chat_id, dry_run=a.dry_run)
+    if tg.chat_id and not a.dry_run:
+        store.set_cursor("telegram_chat_id", tg.chat_id)
+        store.save()
     if not (tg.token and tg.chat_id) and not a.dry_run:
         log.warning("Telegram not ready (token or chat id missing) — printing messages only")
 
@@ -145,7 +152,6 @@ def main():
                      f"Σύνοψη κάθε {cfg.get('alerts', {}).get('digest_every_minutes', 30)}'.")
         raise SystemExit(0 if ok else 1)
 
-    store = Store()
     if a.live:
         asyncio.run(live(cfg, store, tg, a.every, a.duration or None))
     else:
