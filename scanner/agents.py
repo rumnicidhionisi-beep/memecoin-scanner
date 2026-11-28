@@ -284,3 +284,59 @@ def maybe_digest(cfg: dict, store, tg) -> None:
     if not events and not ac.get("digest_send_empty", False):
         return
     tg.send(alerts.digest(events, int(every), ac.get("timezone", "Europe/Athens")))
+
+
+# --- health: tell the user when a paid service stops working, + a daily "I'm alive" ----------
+SERVICES = {
+    "api.twitterapi.io": ("twitterapi.io (X / Twitter)", "https://twitterapi.io/dashboard",
+                          "δεν βλέπω tweets, replies ούτε KOLs — τα σήματα σχεδόν σταματούν"),
+    "api.anthropic.com": ("Anthropic (Claude)", "https://console.anthropic.com/settings/billing",
+                          "τα μηνύματα έρχονται χωρίς τη δική μου εξήγηση"),
+    "api.apify.com": ("Apify (TikTok)", "https://console.apify.com/billing",
+                      "δεν βλέπω TikTok"),
+}
+REPEAT_S = 6 * 3600
+
+
+def health_check(cfg: dict, store, tg) -> None:
+    from .http import BILLING, HEALTH, OK_SEEN
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    h = store.data.setdefault("health", {})          # host -> ts of last warning
+    now = time.time()
+    for host, (name, link, impact) in SERVICES.items():
+        st = HEALTH.get(host)
+        if st and st["code"] in BILLING:
+            if now - h.get(host, 0) > REPEAT_S:
+                why = "τελείωσαν τα credits" if st["code"] == 402 else "το κλειδί (API key) δεν δουλεύει"
+                tg.send(f"⚠️ <b>Πρόβλημα: {name}</b>\n"
+                        f"HTTP {st['code']} — {why}.\n"
+                        f"Τι σημαίνει: {impact}.\n"
+                        f"Λύση: βάλε υπόλοιπο εδώ → {link}\n"
+                        f"Ο scanner συνεχίζει με τις υπόλοιπες πηγές και θα σου πει όταν φτιάξει.")
+                h[host] = now
+        elif host in h and host in OK_SEEN and not st:
+            tg.send(f"✅ <b>{name}</b> δουλεύει ξανά κανονικά.")
+            h.pop(host, None)
+
+    # daily heartbeat
+    ac = cfg.get("alerts", {})
+    hour = ac.get("heartbeat_hour", 9)
+    if hour is None:
+        return
+    tz = ZoneInfo(ac.get("timezone", "Europe/Athens"))
+    local = datetime.now(tz)
+    day = local.strftime("%Y-%m-%d")
+    if local.hour < hour or store.cursor("heartbeat_day") == day:
+        return
+    store.set_cursor("heartbeat_day", day)
+    sigs = [v for v in store.data.get("alerted", {}).values()
+            if v.get("score", 0) > 0 and now - v.get("ts", 0) < 86400]
+    lines = []
+    for host, (name, _, _) in SERVICES.items():
+        st = HEALTH.get(host)
+        mark = "❌" if st and st["code"] in BILLING else ("✅" if host in OK_SEEN else "➖")
+        lines.append(f"{mark} {name}")
+    tg.send(f"☀️ <b>Καλημέρα — ο scanner τρέχει</b>\n"
+            f"Σήματα τελευταίες 24 ώρες: <b>{len(sigs)}</b>\n\n" + "\n".join(lines))

@@ -44,6 +44,10 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
         agents.maybe_digest(cfg, store, tg)
     except Exception:
         log.exception("digest failed")
+    try:
+        agents.health_check(cfg, store, tg)
+    except Exception:
+        log.exception("health check failed")
     store.save()
     log.info("Run stats: %s", stats)
     return stats
