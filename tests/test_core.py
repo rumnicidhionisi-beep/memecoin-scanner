@@ -342,3 +342,46 @@ def test_social_stats_and_fake_promo(cfg):
     fake = scoring.score(m, {"score": 10, "danger": []}, cfg,
                          social=agents.social_stats([{"author": "bot", "followers": 5, "likes": 0}] * 12, cfg))
     assert good["score"] > fake["score"] and any("τεχνητή" in f for f in fake["flags"])
+
+
+def test_health_alert_once_and_recovery(tmp_path, monkeypatch):
+    from scanner import agents, http
+    from scanner.store import Store
+
+    class TG:
+        def __init__(self): self.sent = []
+        def send(self, t): self.sent.append(t); return True
+
+    class R:
+        status_code = 402
+        text = "Payment Required"
+
+    http.HEALTH.clear(); http.OK_SEEN.clear()
+    monkeypatch.setattr(http.SESSION, "get", lambda *a, **k: R())
+    url = "https://api.twitterapi.io/twitter/tweet/advanced_search"
+    assert http.get_json(url) is None
+    assert http.paused(url)
+    store, tg = Store(tmp_path / "s.json"), TG()
+    cfg = {"alerts": {"heartbeat_hour": None}}
+    agents.health_check(cfg, store, tg)
+    agents.health_check(cfg, store, tg)          # no spam
+    assert len(tg.sent) == 1 and "402" in tg.sent[0]
+    http._ok(url)                                # service works again
+    agents.health_check(cfg, store, tg)
+    assert len(tg.sent) == 2 and "ξανά" in tg.sent[1]
+
+
+def test_heartbeat_once_per_day(tmp_path):
+    from scanner import agents, http
+    from scanner.store import Store
+
+    class TG:
+        def __init__(self): self.sent = []
+        def send(self, t): self.sent.append(t); return True
+
+    http.HEALTH.clear()
+    store, tg = Store(tmp_path / "s.json"), TG()
+    cfg = {"alerts": {"heartbeat_hour": 0}}
+    agents.health_check(cfg, store, tg)
+    agents.health_check(cfg, store, tg)
+    assert len(tg.sent) == 1 and "Καλημέρα" in tg.sent[0]
