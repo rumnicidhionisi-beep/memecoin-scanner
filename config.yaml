@@ -162,3 +162,4 @@ alerts:
   narrative_only_alerts: true  # «ο Musk έγραψε X — δεν υπάρχει ακόμα token»
   digest_every_minutes: 30     # σύνοψη στο Telegram κάθε 30' (βάλε 60 για κάθε ώρα)
   digest_send_empty: false     # αν δεν βρέθηκε τίποτα, να μη στέλνει
+  heartbeat_hour: 9            # κάθε πρωί 09:00 «είμαι ζωντανός» + ποιες πηγές δουλεύουν (null = όχι)
