@@ -303,19 +303,20 @@ def health_check(cfg: dict, store, tg) -> None:
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    h = store.data.setdefault("health", {})          # host -> ts of last warning
+    h = store.data.setdefault("health_warned", {})   # host -> ts of last DELIVERED warning
     now = time.time()
     for host, (name, link, impact) in SERVICES.items():
         st = HEALTH.get(host)
         if st and st["code"] in BILLING:
             if now - h.get(host, 0) > REPEAT_S:
                 why = "τελείωσαν τα credits" if st["code"] == 402 else "το κλειδί (API key) δεν δουλεύει"
-                tg.send(f"⚠️ <b>Πρόβλημα: {name}</b>\n"
+                ok = tg.send(f"⚠️ <b>Πρόβλημα: {name}</b>\n"
                         f"HTTP {st['code']} — {why}.\n"
                         f"Τι σημαίνει: {impact}.\n"
                         f"Λύση: βάλε υπόλοιπο εδώ → {link}\n"
                         f"Ο scanner συνεχίζει με τις υπόλοιπες πηγές και θα σου πει όταν φτιάξει.")
-                h[host] = now
+                if ok:
+                    h[host] = now
         elif host in h and host in OK_SEEN and not st:
             tg.send(f"✅ <b>{name}</b> δουλεύει ξανά κανονικά.")
             h.pop(host, None)
@@ -328,9 +329,8 @@ def health_check(cfg: dict, store, tg) -> None:
     tz = ZoneInfo(ac.get("timezone", "Europe/Athens"))
     local = datetime.now(tz)
     day = local.strftime("%Y-%m-%d")
-    if local.hour < hour or store.cursor("heartbeat_day") == day:
+    if local.hour < hour or store.cursor("heartbeat_sent") == day:
         return
-    store.set_cursor("heartbeat_day", day)
     sigs = [v for v in store.data.get("alerted", {}).values()
             if v.get("score", 0) > 0 and now - v.get("ts", 0) < 86400]
     lines = []
@@ -338,5 +338,6 @@ def health_check(cfg: dict, store, tg) -> None:
         st = HEALTH.get(host)
         mark = "❌" if st and st["code"] in BILLING else ("✅" if host in OK_SEEN else "➖")
         lines.append(f"{mark} {name}")
-    tg.send(f"☀️ <b>Καλημέρα — ο scanner τρέχει</b>\n"
-            f"Σήματα τελευταίες 24 ώρες: <b>{len(sigs)}</b>\n\n" + "\n".join(lines))
+    if tg.send(f"☀️ <b>Καλημέρα — ο scanner τρέχει</b>\n"
+               f"Σήματα τελευταίες 24 ώρες: <b>{len(sigs)}</b>\n\n" + "\n".join(lines)):
+        store.set_cursor("heartbeat_sent", day)

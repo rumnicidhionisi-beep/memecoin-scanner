@@ -35,8 +35,8 @@ class Telegram:
     def send(self, text: str) -> bool:
         self.sent.append(text)
         if self.dry_run or not (self.token and self.chat_id):
-            print("\n----- TELEGRAM (dry-run) -----\n" + text + "\n------------------------------")
-            return True
+            print("\n----- TELEGRAM (dry-run) -----\n" + text + "\n------------------------------", flush=True)
+            return self.dry_run  # not delivered when the chat id is missing
         res = post_json(
             f"https://api.telegram.org/bot{self.token}/sendMessage",
             {"chat_id": self.chat_id, "text": text[:4000], "parse_mode": "HTML",
