@@ -188,3 +188,15 @@ def test_summary_shows_my_choices_and_misses(cfg, store, monkeypatch):
     text = tracker._decisions_block(cfg, store, time.time() - 3600, 10)
     assert "Μπήκα: <b>1</b>" in text
     assert "Δεν μπήκα: <b>1</b>" in text and "θα είχε κερδίσει" in text
+
+
+def test_signal_remembers_its_source_and_summary_groups_by_it(cfg, store, monkeypatch):
+    tracker.track(cfg, store, {"mint": "X1", "symbol": "XX", "price": 1.0, "mc": 50000}, "narrative", 60,
+                  "x:elonmusk")
+    tracker.track(cfg, store, {"mint": "X2", "symbol": "YY", "price": 1.0, "mc": 50000}, "narrative", 60,
+                  "x:elonmusk")
+    feed(monkeypatch, {"X1": 1.3, "X2": 0.6})
+    tracker.update(cfg, store)
+    rows = [v for v in store.data["tracked"].values() if v["strategy"] == "A"]
+    text = tracker._by_source(rows, 10)
+    assert "x:elonmusk" in text and "1/2" in text

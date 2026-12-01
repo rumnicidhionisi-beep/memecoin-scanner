@@ -98,7 +98,9 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
                    buttons=tracker.decision_buttons(cfg, m["mint"]))
     store.mark_alerted(m["mint"], res["score"])  # σημειώνεται ακόμα κι αν απέτυχε: να μην ξαναμπεί στον επόμενο κύκλο
     if sent:
-        tracker.track(cfg, store, m, lane, res["score"])
+        src = (f"{narrative.get('source', '')}:{narrative.get('author', '')}" if narrative
+               else f"χωρίς αφήγημα ({lane})")
+        tracker.track(cfg, store, m, lane, res["score"], src)
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": ex["why"]})
         if stats is not None:
