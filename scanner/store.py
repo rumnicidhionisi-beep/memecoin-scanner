@@ -92,6 +92,7 @@ class Store:
         self.data["narratives"] = [n for n in self.data["narratives"] if now - n["ts"] < 3 * 86400]
         self.data["events"] = [e for e in self.data["events"] if now - e["ts"] < 86400][-300:]
         self.data["watch"] = {m: v for m, v in self.data["watch"].items() if now - v["ts"] < 86400}
+        self.data["tracked"] = {m: v for m, v in self.data.get("tracked", {}).items() if now - v["ts"] < 8 * 86400}
 
     def save(self) -> None:
         self.prune()

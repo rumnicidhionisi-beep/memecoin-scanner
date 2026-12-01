@@ -10,7 +10,7 @@ Both share the same safety check, score, Claude explanation and Telegram alert.
 import logging
 import time
 
-from . import alerts, explain, narratives as nar, scoring
+from . import alerts, explain, narratives as nar, scoring, tracker
 from .sources import dexscreener as dex, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
@@ -46,6 +46,8 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
              lane: str = "", copies: int = 0) -> dict | None:
     """Safety check + score + explanation + alert. Returns result or None if rejected."""
     s = cfg["secrets"]
+    if tracker.is_tracked(store, m["mint"]):  # ένα σήμα ανά νόμισμα: δεν ξαναστέλνουμε το ίδιο (ούτε rug)
+        return None
     if not store.should_alert(m["mint"], 100):  # alerted recently: don't spend API calls again
         return None
     rug = rugcheck.summary(m["mint"])
@@ -80,10 +82,21 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     ac = cfg.get("alerts", {})
     if res["score"] < ac.get("min_score", 55) or not store.should_alert(m["mint"], res["score"]):
         return res
+    # γρήγορο νόμισμα χωρίς κανένα αφήγημα ή tweet από 5K+ λογαριασμό: δεν στέλνουμε ζωντανά (έρχεται στη σύνοψη)
+    quiet = (lane in ("early", "survivors") and narrative is None
+             and not ac.get("live_fast_without_narrative", False)
+             and not (res.get("social") or {}).get("quality_authors"))
+    if quiet:
+        store.mark_alerted(m["mint"], res["score"])
+        store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
+                         "score": res["score"], "why": "χωρίς αφήγημα — μόνο σύνοψη"})
+        log.info("  ~ %s quiet (fast lane, no narrative, no 5K+ X mentions)", m["symbol"])
+        return res
     ex = explain.explain(m, res, narrative, mentions, copies,
                          s["anthropic_key"] if ac.get("explain", True) else "", s["anthropic_model"])
     if tg.send(alerts.token_alert(m, res, cfg, narrative, ex, lane)):
         store.mark_alerted(m["mint"], res["score"])
+        tracker.track(cfg, store, m, lane, res["score"])
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": ex["why"]})
         if stats is not None:

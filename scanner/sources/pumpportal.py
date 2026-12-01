@@ -7,6 +7,7 @@ import websockets
 
 log = logging.getLogger("scanner")
 WS_URL = "wss://pumpportal.fun/api/data"
+_probe_left = [3]
 
 
 async def stream(on_new_token, duration_s: float | None = None):
@@ -18,6 +19,7 @@ async def stream(on_new_token, duration_s: float | None = None):
         try:
             async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=20) as ws:
                 await ws.send(json.dumps({"method": "subscribeNewToken"}))
+                await ws.send(json.dumps({"method": "subscribeMigration"}))  # μόνο για καταγραφή (probe)
                 log.info("PumpPortal connected (new tokens)")
                 backoff = 2
                 while end is None or loop.time() < end:
@@ -30,6 +32,9 @@ async def stream(on_new_token, duration_s: float | None = None):
                         msg = json.loads(raw)
                     except ValueError:
                         continue
+                    if _probe_left[0] > 0 and isinstance(msg, dict) and msg.get("txType") != "create":
+                        _probe_left[0] -= 1  # καταγράφουμε τα πρώτα μηνύματα migration για να δούμε τα πεδία τους
+                        log.info("PROBE migration/other msg: %s", json.dumps(msg)[:600])
                     if isinstance(msg, dict) and msg.get("mint") and msg.get("txType") == "create":
                         try:
                             on_new_token(msg)

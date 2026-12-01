@@ -85,6 +85,8 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
         if t10 is not None and t10 > sc.get("max_top10_pct", 25):
             safety -= 8
             flags.append(f"Top10 κατέχουν {t10:.0f}% (όριο {sc.get('max_top10_pct', 25)}%)")
+            if sc.get("reject_top10_pct") and t10 > sc["reject_top10_pct"]:
+                rejected = rejected or f"Top10 {t10:.0f}% > {sc['reject_top10_pct']}%"  # δεν στέλνεται καθόλου
         if dev is not None and dev > sc.get("max_dev_pct", 5):
             safety -= 6
             flags.append(f"Ο dev κρατάει {dev:.1f}%")
@@ -159,7 +161,10 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
         narr = min(30, round(narrative.get("weight", 1.0) * match * 15))
         if narrative.get("tier") == 1:
             narr = min(30, narr + 8)
-        who = f"@{narrative['author']}" if narrative.get("author") else narrative["source"]
+        if narrative.get("source") == "news":
+            who = f"ειδήσεις ({narrative.get('author') or 'news'})"
+        else:
+            who = f"@{narrative['author']}" if narrative.get("author") else narrative["source"]
         kind = {"reply": "απάντηση", "retweet": "retweet", "quote": "quote"}.get(narrative.get("kind"), "")
         reasons.insert(0, f"Αφήγημα: {who}{' (' + kind + ')' if kind else ''} → «{', '.join(narrative['keywords'][:3])}»")
 
