@@ -10,7 +10,7 @@ Both share the same safety check, score, Claude explanation and Telegram alert.
 import logging
 import time
 
-from . import alerts, explain, narratives as nar, scoring, tracker
+from . import alerts, explain, legit, narratives as nar, scoring, tracker
 from .sources import dexscreener as dex, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
@@ -230,6 +230,14 @@ def onchain_agent(cfg: dict, store, tg, stats: dict) -> None:
             continue
         if not n and not lane:
             continue
+        if n:  # αφήγημα: μόνο αληθινό γεγονός, viral και ΠΡΙΝ το migration
+            if legit.migrated(mint, store) or legit.is_migrated_pair(p):
+                log.info("  ~ %s: έγινε migration, δεν στέλνουμε", m.get("symbol", ""))
+                continue
+            ok, why = legit.gate(n, store, cfg)
+            if not ok:
+                log.info("  ~ %s: %s", m.get("symbol", ""), why)
+                continue
         evaluate(m, cfg, store, tg, n, match, stats, lane=lane)
     stats["onchain_checked"] = len(mints)
 

@@ -222,6 +222,8 @@ def test_onchain_early_coin_with_mentions(monkeypatch, cfg, store, tg):
 def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
     store.add_narrative({"keywords": ["kekius"], "source": "x", "author": "elonmusk", "text": "Kekius",
                          "url": "", "weight": 1.5, "tier": 1, "pid": "x:9", "mints": []})
+    store.add_narrative({"keywords": ["kekius"], "source": "news", "author": "Reuters", "text": "Kekius news",
+                         "url": "", "weight": 1.5, "tier": 1, "pid": "n:9", "mints": []})  # 2 αναφορές = viral
     li = Listener(cfg, store, tg)
     for i in range(4):
         li.on_new_token({"mint": f"K{i}", "symbol": "KEKIUS", "name": "Kekius Maximus", "txType": "create"})
@@ -231,9 +233,29 @@ def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
     assert set(store.watched(6)) == {"K0", "K1", "K2", "K3"}
     # later K2 gets traction -> full alert
     monkeypatch.setattr(agents.dex, "pairs_for_tokens",
-                        lambda mints: [pair("KEKIUS", "Kekius Maximus", "K2", age_h=0.3, mc=55000)])
+                        lambda mints: [dict(pair("KEKIUS", "Kekius Maximus", "K2", age_h=0.3, mc=55000),
+                                            dexId="pumpfun")])  # ακόμα πριν το migration
     agents.onchain_agent(cfg, store, tg, {})
     assert "νέο pump.fun" in tg.sent[-1] and "$KEKIUS" in tg.sent[-1]
+
+
+def test_single_mention_does_not_send_early_warning(cfg, store, tg):
+    store.add_narrative({"keywords": ["kekius"], "source": "x", "author": "elonmusk", "text": "Kekius",
+                         "url": "", "weight": 1.5, "tier": 1, "pid": "x:9", "mints": []})
+    li = Listener(cfg, store, tg)
+    li.on_new_token({"mint": "K0", "symbol": "KEKIUS", "name": "Kekius Maximus", "txType": "create"})
+    assert tg.sent == []
+
+
+def test_migrated_coin_gets_no_early_warning(cfg, store, tg):
+    store.add_narrative({"keywords": ["kekius"], "source": "news", "author": "Reuters", "text": "a",
+                         "url": "", "weight": 1.5, "tier": 1, "pid": "n:1", "mints": []})
+    store.add_narrative({"keywords": ["kekius"], "source": "news", "author": "AP", "text": "b",
+                         "url": "", "weight": 1.5, "tier": 1, "pid": "n:2", "mints": []})
+    li = Listener(cfg, store, tg)
+    li.on_migration({"mint": "K0", "txType": "migrate"})
+    li.on_new_token({"mint": "K0", "symbol": "KEKIUS", "name": "Kekius Maximus", "txType": "create"})
+    assert tg.sent == []
 
 
 def test_digest(monkeypatch, cfg, store, tg):
