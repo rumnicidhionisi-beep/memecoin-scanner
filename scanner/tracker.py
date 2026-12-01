@@ -72,7 +72,7 @@ def _strategy_of(v: dict) -> str:
 
 
 # ---------------------------------------------------------------- 1. άνοιγμα
-def track(cfg: dict, store, m: dict, lane: str, score: float) -> None:
+def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> None:
     """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς. Ένα record ανά στρατηγική."""
     if not _tc(cfg).get("enabled", True) or not m.get("mint"):
         return
@@ -86,7 +86,7 @@ def track(cfg: dict, store, m: dict, lane: str, score: float) -> None:
     mc = m.get("mc") or 0
     for idx, st in enumerate(_strategies(cfg)):
         book(store)[_key(m["mint"], idx, st["name"])] = {
-            "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"],
+            "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"], "src": src or lane,
             "symbol": m.get("symbol", ""), "lane": lane, "score": score,
             "entry": price, "entry_mc": mc, "last_mc": mc,
             "ts": now, "last": price, "last_ts": now,
@@ -333,12 +333,36 @@ def _maybe_summary(cfg: dict, store, tg, now: float, tz) -> None:
         store.set_cursor("tracker_summary_day", day)
 
 
+def _by_source(rows: list[dict], pos: float) -> str:
+    """Αποτελέσματα ανά πηγή αφηγήματος (X:λογαριασμός, news:…, TikTok, trending…)."""
+    groups: dict[str, list[dict]] = {}
+    for v in rows:
+        if v["status"] != "open":
+            groups.setdefault(v.get("src") or "άγνωστη", []).append(v)
+    if not groups:
+        return ""
+    stats = []
+    for src, vs in groups.items():
+        won = sum(1 for v in vs if _is_win(v))
+        pl = pos / 100 * sum(v["closed_pct"] for v in vs)
+        stats.append((pl, src, len(vs), won))
+    stats.sort(reverse=True)
+    lines = ["<b>Ανά πηγή</b> (κλειστά, από το καλύτερο P/L)"]
+    for pl, src, n, won in stats[:10]:
+        lines.append(f"• {esc(src)}: {won}/{n} κερδοφόρα · P/L {pl:+.1f}$")
+    return "\n".join(lines)
+
+
 def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
     parts = [title]
     for st in _strategies(cfg):
         rows = [v for v in book(store).values() if _strategy_of(v) == st["name"] and v["ts"] >= since]
         label = f"Στρατηγική {st['name']} (+{st['tp']:.0f}/{st['sl']:.0f})"
         parts.append(_summary(f"📘 <b>{label}</b>", rows, pos) if rows else f"📘 <b>{label}</b>: καμία εγγραφή")
+        if rows and st["name"] == strategy_names(cfg)[0]:
+            src_block = _by_source(rows, pos)
+            if src_block:
+                parts.append(src_block)
     parts.append(_decisions_block(cfg, store, since, pos))
     return "\n\n".join(parts)
 
