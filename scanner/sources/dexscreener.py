@@ -38,6 +38,17 @@ def latest_solana_tokens() -> list[str]:
     return list(dict.fromkeys(addrs))
 
 
+def boosted_solana_tokens() -> list[str]:
+    """Tokens that DexScreener shows as TRENDING (top boosted) or with a fresh boost, Solana only."""
+    addrs = []
+    for path in ("/token-boosts/top/v1", "/token-boosts/latest/v1"):
+        data = get_json(BASE + path)
+        for t in data if isinstance(data, list) else []:
+            if t.get("chainId") == "solana" and t.get("tokenAddress"):
+                addrs.append(t["tokenAddress"])
+    return list(dict.fromkeys(addrs))
+
+
 def best_pair_per_token(pairs: list[dict]) -> dict[str, dict]:
     """Group pairs by token. Keep the most liquid pair, but remember the OLDEST pair
     creation time = the real age of the coin (not just of a new pool)."""

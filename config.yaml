@@ -149,6 +149,11 @@ safety:
   check_x_account_age: true    # λογαριασμός X ίδιας ηλικίας με το token = σημάδι rug
   min_x_account_age_days: 7
 
+# --- Trending (DexScreener boosts): νόμισμα που μπαίνει στα trending → ειδοποίηση ---
+trending:
+  enabled: true
+  max_per_cycle: 15
+
 # --- Παρακολούθηση σημάτων (κερδοφόρο / χαμένο / rug) ----------
 # Κάθε σήμα: όποιο χτυπήσει πρώτο, +take_profit_pct (κερδοφόρο) ή stop_loss_pct (χαμένο).
 tracker:

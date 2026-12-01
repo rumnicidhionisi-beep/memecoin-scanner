@@ -33,7 +33,8 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
     hot = res["score"] >= cfg.get("alerts", {}).get("hot_score", 80)
     head = "🔥 ΖΕΣΤΟ" if hot else "🟢 ΣΗΜΑ"
     tag = {"narrative": "πάνω σε αφήγημα", "early": "γρήγορο νόμισμα", "survivors": "48h survivor",
-           "x_mint": "contract σε tweet", "pumpfun": "νέο pump.fun"}.get(lane, "")
+           "x_mint": "contract σε tweet", "pumpfun": "νέο pump.fun",
+          "trending": "trending στο DexScreener"}.get(lane, "")
     lines = [
         f"{head} <b>${esc(m['symbol'])}</b> — {esc(m['name'])}{'  · ' + tag if tag else ''}",
         f"Σκορ <b>{res['score']}/100</b> · MC {_money(m['mc'])} · Ηλικία {_age(m['age_h'])}",

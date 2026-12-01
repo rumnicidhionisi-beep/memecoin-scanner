@@ -234,6 +234,28 @@ def onchain_agent(cfg: dict, store, tg, stats: dict) -> None:
     stats["onchain_checked"] = len(mints)
 
 
+# ---------------------------------------------------------------- trending
+def trending_agent(cfg: dict, store, tg, stats: dict) -> None:
+    """Νέο νόμισμα που μπαίνει στα trending / boosted του DexScreener → ελέγχος + ειδοποίηση.
+    Κάθε token μόνο μία φορά (το «trend_seen»)."""
+    tc = cfg.get("trending") or {}
+    if not tc.get("enabled", True):
+        return
+    seen = store.data.setdefault("trend_seen", {})
+    addrs = [a for a in dex.boosted_solana_tokens() if a not in seen]
+    if not addrs:
+        return
+    now = time.time()
+    for a in addrs:
+        seen[a] = now
+    for k in [k for k, t in seen.items() if now - t > 2 * 86400]:
+        seen.pop(k, None)
+    for mint, p in list(dex.best_pair_per_token(dex.pairs_for_tokens(addrs[: tc.get("max_per_cycle", 15)])).items()):
+        m = dex.metrics(p)
+        evaluate(m, cfg, store, tg, None, 0.0, stats, lane="trending")
+    stats["trending_new"] = stats.get("trending_new", 0) + len(addrs)
+
+
 # ---------------------------------------------------------------- watch famous accounts
 def social_watch(cfg: dict, store, tg, stats: dict) -> None:
     """Profile/bio/name changes + new follows of famous accounts (quiet early signals)."""

@@ -40,6 +40,11 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
         agents.onchain_agent(cfg, store, tg, stats)
     except Exception:
         log.exception("on-chain agent failed")
+    if not fast:
+        try:
+            agents.trending_agent(cfg, store, tg, stats)
+        except Exception:
+            log.exception("trending agent failed")
     try:
         tracker.update(cfg, store)          # τιμές των ανοιχτών σημάτων (κερδοφόρο / χαμένο / rug)
         tracker.maybe_report(cfg, store, tg)  # έλεγχος κάθε 30' + σύνοψη ημέρας
