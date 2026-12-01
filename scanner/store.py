@@ -77,8 +77,8 @@ class Store:
         return ev
 
     # --- pump.fun watchlist ---------------------------------------
-    def watch(self, mint: str, pid: str) -> None:
-        self.data["watch"].setdefault(mint, {"pid": pid, "ts": time.time()})
+    def watch(self, mint: str, pid: str, symbol: str = "") -> None:
+        self.data["watch"].setdefault(mint, {"pid": pid, "ts": time.time(), "symbol": symbol})
 
     def watched(self, hours: float) -> dict:
         cutoff = time.time() - hours * 3600
@@ -93,6 +93,7 @@ class Store:
         self.data["events"] = [e for e in self.data["events"] if now - e["ts"] < 86400][-300:]
         self.data["watch"] = {m: v for m, v in self.data["watch"].items() if now - v["ts"] < 86400}
         self.data["tracked"] = {m: v for m, v in self.data.get("tracked", {}).items() if now - v["ts"] < 8 * 86400}
+        self.data["pre_alerted"] = {m: t for m, t in self.data.get("pre_alerted", {}).items() if now - t < 3 * 86400}
 
     def save(self) -> None:
         self.prune()

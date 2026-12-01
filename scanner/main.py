@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 
-from . import agents, alerts, narratives as nar, tracker
+from . import agents, alerts, narratives as nar, premigration, tracker
 from .config import load_config
 from .sources import pumpportal, x_twitter
 from .store import Store
@@ -69,7 +69,7 @@ class Listener:
     def __init__(self, cfg, store, tg):
         self.cfg, self.store, self.tg = cfg, store, tg
         self.hits: dict[str, int] = {}
-        self.pending: list[tuple[str, str]] = []  # (mint, pid) -> added to the store by the main loop
+        self.pending: list[tuple[str, str, str]] = []  # (mint, pid, symbol) -> added to the store by the main loop
         self.refresh()
 
     def refresh(self):
@@ -86,7 +86,7 @@ class Listener:
             if any(nar.keyword_matches_token(k, msg.get("symbol", ""), msg.get("name", "")) >= 1.0
                    for k in n["keywords"]):
                 pid = n.get("pid", "")
-                self.pending.append((msg["mint"], pid))
+                self.pending.append((msg["mint"], pid, msg.get("symbol", "")))
                 self.hits[pid] = self.hits.get(pid, 0) + 1
                 if pc.get("early_warning", True) and n.get("tier") == 1 and self.hits[pid] <= 2:
                     self.tg.send(alerts.new_token_alert(msg, n))
@@ -94,8 +94,8 @@ class Listener:
 
     def drain(self):
         while self.pending:
-            mint, pid = self.pending.pop(0)
-            self.store.watch(mint, pid)
+            mint, pid, symbol = self.pending.pop(0)
+            self.store.watch(mint, pid, symbol)
 
 
 async def live(cfg, store, tg, every_min: float, duration_s: float | None = None):
@@ -108,6 +108,10 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
         li.drain()
         full = time.time() - last_full >= every_min * 60
         await asyncio.to_thread(run_once, cfg, store, tg, not full)
+        try:
+            await premigration.check(cfg, store, tg)
+        except Exception:  # the pre-migration check must never stop the scanner
+            log.exception("pre-migration check failed")
         if full:
             last_full = time.time()
         li.refresh()

@@ -186,6 +186,14 @@ def _stats(rows: list[dict], pos: float) -> dict:
     }
 
 
+def _wr(rows: list[dict]) -> str:
+    closed = [v for v in rows if v["status"] != "open"]
+    if not closed:
+        return "—"
+    won = sum(1 for v in closed if _is_win(v))
+    return f"{won / len(closed) * 100:.0f}% ({len(closed)})"
+
+
 def _summary(title: str, rows: list[dict], pos: float) -> str:
     s = _stats(rows, pos)
     lines = [title,
@@ -195,6 +203,9 @@ def _summary(title: str, rows: list[dict], pos: float) -> str:
         lines.append(f"Win rate (έκλεισαν): <b>{s['winrate']:.0f}%</b>")
     lines.append(f"P/L σε ${pos:.0f} ανά σήμα (πριν fees): <b>{s['usd']:+,.0f}$</b> "
                  f"· κλειστά {s['closed_usd']:+,.0f}$ · ανοιχτά τώρα {s['open_usd']:+,.0f}$")
+    small = [v for v in rows if v["entry_mc"] and v["entry_mc"] < 30000]
+    big = [v for v in rows if v["entry_mc"] and v["entry_mc"] >= 30000]
+    lines.append(f"Νίκες ανά MC: κάτω από $30K {_wr(small)} · πάνω από $30K {_wr(big)}")
     if s["best"]:
         lines.append(f"Καλύτερο: ${esc(s['best']['symbol'])} {s['best']['closed_pct']:+.0f}% · "
                      f"Χειρότερο: ${esc(s['worst']['symbol'])} {s['worst']['closed_pct']:+.0f}%")
