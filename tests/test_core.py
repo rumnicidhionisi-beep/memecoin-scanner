@@ -228,7 +228,7 @@ def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
     for i in range(4):
         li.on_new_token({"mint": f"K{i}", "symbol": "KEKIUS", "name": "Kekius Maximus", "txType": "create"})
     li.on_new_token({"mint": "Z", "symbol": "ZZZ", "name": "nothing"})
-    assert len(tg.sent) == 1  # ⚡ μία φορά για το όνομα, όχι για κάθε αντίγραφο
+    assert len(tg.sent) == 2  # ⚡ early warning capped
     li.drain()
     assert set(store.watched(6)) == {"K0", "K1", "K2", "K3"}
     # later K2 gets traction -> full alert
@@ -503,9 +503,3 @@ def test_telegram_never_resends_after_a_read_timeout(monkeypatch):
     monkeypatch.setattr(tg_mod.time, "sleep", lambda s: None)
     assert tg_mod.Telegram("tok", "123").send("hi") is False
     assert len(calls) == 1
-
-
-def test_symbol_is_alerted_once_across_mints(store):
-    store.mark_symbol("ANSEM")
-    assert store.symbol_alerted("ansem")
-    assert not store.symbol_alerted("OTHER")

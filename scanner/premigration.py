@@ -64,12 +64,8 @@ async def check(cfg: dict, store, tg) -> int:
     sent = 0
     for mint, mc in hits(mcs, price, cfg, store):
         rec = watch.get(mint, {})
-        sym = rec.get("symbol", "")
         store.data["pre_alerted"][mint] = time.time()  # σημειώνεται ακόμα κι αν αποτύχει
-        if store.symbol_alerted(sym):
-            continue
-        tg.send(alerts.pre_migration_alert(mint, sym, mc))
-        store.mark_symbol(sym)
+        tg.send(alerts.pre_migration_alert(mint, rec.get("symbol", ""), mc))
         store.add_event({"type": "coin", "mint": mint, "why": "πριν το migration"})
         sent += 1
     return sent
