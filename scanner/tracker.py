@@ -353,23 +353,6 @@ def _by_source(rows: list[dict], pos: float) -> str:
     return "\n".join(lines)
 
 
-def _overlap_block(store, rows: list[dict], pos: float) -> str:
-    """Κλειστά σήματα που είχαν κληθεί και στα κανάλια κλήσεων, ανά κανάλι."""
-    calls = store.data.get("calls", {})
-    groups: dict[str, list[dict]] = {}
-    for v in rows:
-        if v["status"] != "open" and v["mint"] in calls:
-            groups.setdefault(calls[v["mint"]].get("ch", "?"), []).append(v)
-    if not groups:
-        return ""
-    lines = ["<b>Σήματα που είχαν κληθεί και στο κανάλι κλήσεων</b>"]
-    for ch, vs in groups.items():
-        won = sum(1 for v in vs if _is_win(v))
-        pl = pos / 100 * sum(v["closed_pct"] for v in vs)
-        lines.append(f"• @{esc(ch)}: {won}/{len(vs)} κερδοφόρα · P/L {pl:+.1f}$")
-    return "\n".join(lines)
-
-
 def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
     parts = [title]
     for st in _strategies(cfg):
@@ -380,9 +363,6 @@ def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> 
             src_block = _by_source(rows, pos)
             if src_block:
                 parts.append(src_block)
-            overlap = _overlap_block(store, rows, pos)
-            if overlap:
-                parts.append(overlap)
     parts.append(_decisions_block(cfg, store, since, pos))
     return "\n\n".join(parts)
 
