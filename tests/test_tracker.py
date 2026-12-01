@@ -126,7 +126,7 @@ def test_check_message_lists_closed_and_open(cfg, store, monkeypatch):
     tracker.update(cfg, store)
     tracker._send_check(cfg, store, tg, since=time.time() - 600, tz=tracker._tz(cfg))
     text = tg.sent[0]
-    assert "κερδοφόρο" in text and "$TST" in text and "Ανοιχτά: <b>1</b>" in text
+    assert "κερδοφόρο" in text and "$TST" in text and "Ανοιχτά: <b>3</b>" in text  # Α και Β ανά νόμισμα
 
 
 def test_daily_summary_counts(cfg, store, monkeypatch):
@@ -134,8 +134,57 @@ def test_daily_summary_counts(cfg, store, monkeypatch):
         start(cfg, store, mint)
     feed(monkeypatch, {"M": 1.3, "N": 0.6, "O": 0.02, "P": 1.0})
     tracker.update(cfg, store)
-    rows = list(store.data["tracked"].values())
+    rows = [v for v in store.data["tracked"].values() if v["strategy"] == "A"]
     s = tracker._stats(rows, 100)
     assert s["won"] == 1 and s["lost"] == 2 and s["rugs"] == 1 and s["open"] == 1
     assert s["winrate"] == pytest.approx(100 / 3, rel=1e-3)
     assert s["closed_usd"] == pytest.approx(20 - 30 - 98)  # M +20, N -30, O rug -98
+
+
+def test_each_signal_opens_both_strategies(cfg, store, monkeypatch):
+    start(cfg, store, "Q")
+    feed(monkeypatch, {"Q": 1.30})  # +30%: A (+20) κερδίζει, B (+50) ακόμα ανοιχτό
+    tracker.update(cfg, store)
+    a, b = store.data["tracked"]["Q"], store.data["tracked"]["Q|B"]
+    assert a["strategy"] == "A" and a["status"] == "win"
+    assert b["strategy"] == "B" and b["status"] == "open" and b["tp"] == 50
+    feed(monkeypatch, {"Q": 1.55})  # +55%: και το B κερδίζει
+    tracker.update(cfg, store)
+    assert store.data["tracked"]["Q|B"]["status"] == "win"
+
+
+def test_decision_buttons_name_both_strategies_and_none():
+    cfg = load_config()
+    rows = tracker.decision_buttons(cfg, "MINT")
+    flat = [d for row in rows for _, d in row]
+    assert "d|A|MINT" in flat and "d|B|MINT" in flat and "d|N|MINT" in flat
+
+
+def test_only_my_chat_can_choose_a_strategy(cfg, store, monkeypatch):
+    start(cfg, store, "R")
+    tg = FakeTG()
+    tg.token, tg.chat_id, tg.dry_run = "tok", "111", False
+    updates = [
+        {"update_id": 1, "callback_query": {"id": "c1", "data": "d|B|R", "message": {"chat": {"id": 111}}}},
+        {"update_id": 2, "callback_query": {"id": "c2", "data": "d|B|R", "message": {"chat": {"id": 999}}}},
+        {"update_id": 3, "callback_query": {"id": "c3", "data": "d|Z|R", "message": {"chat": {"id": 111}}}},
+    ]
+    monkeypatch.setattr(tracker.tg_api, "get_updates", lambda token, offset: updates)
+    monkeypatch.setattr(tracker.tg_api, "answer_callback", lambda *a, **k: None)
+    tracker.poll_decisions(cfg, store, tg)
+    assert store.data["decisions"] == {"R": {"dec": "B", "ts": store.data["decisions"]["R"]["ts"], "symbol": "TST"}}
+    assert store.cursor("tg_offset") == 4
+
+
+def test_summary_shows_my_choices_and_misses(cfg, store, monkeypatch):
+    start(cfg, store, "S")
+    start(cfg, store, "T")
+    feed(monkeypatch, {"S": 1.30, "T": 1.30})
+    tracker.update(cfg, store)
+    store.data["decisions"] = {
+        "S": {"dec": "B", "ts": time.time(), "symbol": "TST"},
+        "T": {"dec": "N", "ts": time.time(), "symbol": "TST"},
+    }
+    text = tracker._decisions_block(cfg, store, time.time() - 3600, 10)
+    assert "Μπήκα: <b>1</b>" in text
+    assert "Δεν μπήκα: <b>1</b>" in text and "θα είχε κερδίσει" in text

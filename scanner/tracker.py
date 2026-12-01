@@ -14,6 +14,7 @@ import logging
 import time
 from datetime import datetime
 
+from . import telegram as tg_api
 from .alerts import _money
 from .sources import dexscreener as dex
 from .telegram import esc
@@ -52,9 +53,27 @@ def _close(v: dict, status: str, pct: float, now: float, rug: bool = False) -> N
     v.update(status=status, closed_pct=round(pct, 1), closed_ts=now, rug=rug)
 
 
+# ---------------------------------------------------------------- στρατηγικές
+def _strategies(cfg: dict) -> list[dict]:
+    """Δύο (ή περισσότερες) στρατηγικές παράλληλα· η πρώτη είναι η «κύρια» (κλειδί = mint)."""
+    tc = _tc(cfg)
+    raw = tc.get("strategies") or [{"name": "A", "take_profit_pct": tc.get("take_profit_pct", 20),
+                                    "stop_loss_pct": tc.get("stop_loss_pct", -30)}]
+    return [{"name": str(s["name"]), "tp": float(s["take_profit_pct"]), "sl": float(s["stop_loss_pct"])}
+            for s in raw]
+
+
+def _key(mint: str, idx: int, name: str) -> str:
+    return mint if idx == 0 else f"{mint}|{name}"
+
+
+def _strategy_of(v: dict) -> str:
+    return v.get("strategy", "A")  # παλιές εγγραφές χωρίς πεδίο = στρατηγική A
+
+
 # ---------------------------------------------------------------- 1. άνοιγμα
 def track(cfg: dict, store, m: dict, lane: str, score: float) -> None:
-    """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς."""
+    """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς. Ένα record ανά στρατηγική."""
     if not _tc(cfg).get("enabled", True) or not m.get("mint"):
         return
     try:
@@ -65,14 +84,16 @@ def track(cfg: dict, store, m: dict, lane: str, score: float) -> None:
         return
     now = time.time()
     mc = m.get("mc") or 0
-    book(store)[m["mint"]] = {
-        "symbol": m.get("symbol", ""), "lane": lane, "score": score,
-        "entry": price, "entry_mc": mc, "last_mc": mc,
-        "ts": now, "last": price, "last_ts": now,
-        "peak_pct": 0.0, "trough_pct": 0.0, "misses": 0,
-        "status": "open",            # open | win | loss | expired
-        "rug": False, "closed_ts": None, "closed_pct": None,
-    }
+    for idx, st in enumerate(_strategies(cfg)):
+        book(store)[_key(m["mint"], idx, st["name"])] = {
+            "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"],
+            "symbol": m.get("symbol", ""), "lane": lane, "score": score,
+            "entry": price, "entry_mc": mc, "last_mc": mc,
+            "ts": now, "last": price, "last_ts": now,
+            "peak_pct": 0.0, "trough_pct": 0.0, "misses": 0,
+            "status": "open",            # open | win | loss | expired
+            "rug": False, "closed_ts": None, "closed_pct": None,
+        }
 
 
 # ---------------------------------------------------------------- 2. ενημέρωση τιμών
@@ -81,22 +102,24 @@ def update(cfg: dict, store) -> None:
     if not tc.get("enabled", True):
         return
     tr = book(store)
-    open_ = [mint for mint, v in tr.items() if v["status"] == "open"]
+    open_ = [k for k, v in tr.items() if v["status"] == "open"]
     if not open_:
         return
-    pairs = dex.pairs_for_tokens(open_)
+    mints = list(dict.fromkeys(tr[k].get("mint", k) for k in open_))
+    pairs = dex.pairs_for_tokens(mints)
     if not pairs:  # DexScreener δεν απάντησε: να μη μετρηθεί ως «χάθηκε το pair» (θα έβγαζε ψεύτικα rug)
         return
     best = dex.best_pair_per_token(pairs)
-    tp = float(tc.get("take_profit_pct", 20))
-    sl = float(tc.get("stop_loss_pct", -30))
     rug_pct = float(tc.get("rug_pct", -90))
     rug_liq = float(tc.get("rug_min_liquidity_usd", 1000))
     max_s = float(tc.get("max_track_hours", 24)) * 3600
     now = time.time()
 
-    for mint in open_:
-        v = tr[mint]
+    for key in open_:
+        v = tr[key]
+        mint = v.get("mint", key)
+        tp = float(v.get("tp", tc.get("take_profit_pct", 20)))
+        sl = float(v.get("sl", tc.get("stop_loss_pct", -30)))
         p = best.get(mint)
         if p is None:
             v["misses"] += 1
@@ -127,10 +150,15 @@ def _when(ts: float, tz) -> str:
     return datetime.fromtimestamp(ts, tz).strftime("%H:%M")
 
 
+def _tag(v: dict) -> str:
+    s = _strategy_of(v)
+    return "" if s == "A" else f" [{esc(s)}]"
+
+
 def _open_line(v: dict, tz) -> str:
     pct = pct_of(v)
     dot = "🟢" if pct >= 0 else "🔴"
-    return (f"{dot} <b>${esc(v['symbol'])}</b> {pct:+.0f}% · κορυφή {v['peak_pct']:+.0f}% · "
+    return (f"{dot} <b>${esc(v['symbol'])}</b>{_tag(v)} {pct:+.0f}% · κορυφή {v['peak_pct']:+.0f}% · "
             f"MC {_money(v['entry_mc'])} → {_money(v['last_mc'])} · μπήκε {_when(v['ts'], tz)}")
 
 
@@ -144,7 +172,7 @@ def _closed_line(v: dict, tz) -> str:
         head = f"🔴 <b>${sym}</b> {v['closed_pct']:+.0f}% → <b>χαμένο</b>"
     else:
         head = f"⌛ <b>${sym}</b> έληξε → {v['closed_pct']:+.0f}%"
-    return f"{head} · μπήκε {_when(v['ts'], tz)} @ MC {_money(v['entry_mc'])}"
+    return f"{head}{_tag(v)} · μπήκε {_when(v['ts'], tz)} @ MC {_money(v['entry_mc'])}"
 
 
 def _send_check(cfg: dict, store, tg, since: float, tz) -> None:
@@ -212,6 +240,80 @@ def _summary(title: str, rows: list[dict], pos: float) -> str:
     return "\n".join(lines)
 
 
+def strategy_names(cfg: dict) -> list[str]:
+    return [s["name"] for s in _strategies(cfg)]
+
+
+def decision_buttons(cfg: dict, mint: str) -> list[list[tuple[str, str]]]:
+    """Κουμπιά κάτω από κάθε σήμα: «μπαίνω με Α», «μπαίνω με Β», «δεν μπαίνω»."""
+    row = [(f"Μπαίνω {s['name']} (+{s['tp']:.0f}/{s['sl']:.0f})", f"d|{s['name']}|{mint}")
+           for s in _strategies(cfg)]
+    return [row, [("Δεν μπαίνω", f"d|N|{mint}")]]
+
+
+def poll_decisions(cfg: dict, store, tg) -> None:
+    """Διαβάζει τα κλικ σου στα κουμπιά. Δέχεται μόνο από τη δική σου συνομιλία."""
+    if not tg.token or tg.dry_run or not tg.chat_id:
+        return
+    names = set(strategy_names(cfg))
+    off = int(store.cursor("tg_offset") or 0)
+    updates = tg_api.get_updates(tg.token, off)
+    for u in updates:
+        off = max(off, int(u.get("update_id", 0)) + 1)
+        cb = u.get("callback_query")
+        if not cb:
+            continue
+        chat = str(((cb.get("message") or {}).get("chat") or {}).get("id", ""))
+        if chat != str(tg.chat_id):
+            continue
+        parts = (cb.get("data") or "").split("|", 2)
+        if len(parts) != 3 or parts[0] != "d" or (parts[1] != "N" and parts[1] not in names):
+            continue
+        _, dec, mint = parts
+        sym = book(store).get(mint, {}).get("symbol", "")
+        store.data.setdefault("decisions", {})[mint] = {"dec": dec, "ts": time.time(), "symbol": sym}
+        label = "δεν μπαίνω" if dec == "N" else f"μπαίνω με στρατηγική {dec}"
+        tg_api.answer_callback(tg.token, cb.get("id", ""), f"Καταγράφηκε: ${sym} → {label}")
+    if off:
+        store.set_cursor("tg_offset", off)
+
+
+def _outcome(store, mint: str, strategy: str, cfg: dict) -> dict | None:
+    key = mint if strategy == strategy_names(cfg)[0] else f"{mint}|{strategy}"
+    return book(store).get(key)
+
+
+def _decisions_block(cfg: dict, store, since: float, pos: float) -> str:
+    dec = {m: d for m, d in store.data.get("decisions", {}).items() if d.get("ts", 0) >= since}
+    if not dec:
+        return "🎯 <b>Οι επιλογές σου</b>: καμία απάντηση στα κουμπιά."
+    pl_in = 0.0
+    out_in, out_out = [], []
+    for mint, d in dec.items():
+        rec = _outcome(store, mint, d["dec"], cfg) if d["dec"] != "N" else None
+        if d["dec"] != "N":
+            if rec is None:
+                continue
+            pct = rec["closed_pct"] if rec["status"] != "open" else pct_of(rec)
+            pl_in += pos / 100 * pct
+            out_in.append(f"• ${esc(d.get('symbol', ''))} με {esc(d['dec'])}: {pct:+.0f}% "
+                          f"({pos / 100 * pct:+.1f}$){'' if rec['status'] != 'open' else ' · ανοιχτό'}")
+        else:
+            first = _outcome(store, mint, strategy_names(cfg)[0], cfg)
+            if first is None:
+                continue
+            pct = first["closed_pct"] if first["status"] != "open" else pct_of(first)
+            tag = "θα είχε κερδίσει" if pct >= float(_strategies(cfg)[0]["tp"]) else "δεν θα είχε κερδίσει"
+            out_out.append(f"• ${esc(d.get('symbol', ''))}: {tag} ({pct:+.0f}% με {strategy_names(cfg)[0]})")
+    lines = ["🎯 <b>Οι επιλογές σου</b>"]
+    lines.append(f"Μπήκα: <b>{len(out_in)}</b> · P/L ({pos:.0f}$ ανά σήμα): <b>{pl_in:+,.1f}$</b>")
+    lines += out_in[:15]
+    if out_out:
+        lines.append(f"Δεν μπήκα: <b>{len(out_out)}</b>")
+        lines += out_out[:10]
+    return "\n".join(lines)
+
+
 def _maybe_summary(cfg: dict, store, tg, now: float, tz) -> None:
     tc = _tc(cfg)
     hour = int(tc.get("summary_hour", 23))
@@ -221,16 +323,24 @@ def _maybe_summary(cfg: dict, store, tg, now: float, tz) -> None:
     if local.hour < hour or store.cursor("tracker_summary_day") == day:
         return
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    rows = [v for v in book(store).values() if v["ts"] >= midnight]
-    if rows:
-        text = _summary("🧾 <b>Σύνοψη ημέρας</b> (σήματα από 00:00)", rows, pos)
-    else:
+    if not book(store):
         text = "🧾 <b>Σύνοψη ημέρας</b>: σήμερα δεν στάλθηκε κανένα σήμα."
+    else:
+        text = _strategy_blocks(cfg, store, midnight, pos, "🧾 <b>Σύνοψη ημέρας</b> (σήματα από 00:00)")
     if local.weekday() == 6:  # Κυριακή: και εβδομαδιαία σύνοψη
-        week = [v for v in book(store).values() if v["ts"] >= now - WEEK_S]
-        text += "\n\n" + _summary("📅 <b>Εβδομάδα</b> (7 μέρες)", week, pos)
+        text += "\n\n" + _strategy_blocks(cfg, store, now - WEEK_S, pos, "📅 <b>Εβδομάδα</b> (7 μέρες)")
     if tg.send(text):
         store.set_cursor("tracker_summary_day", day)
+
+
+def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
+    parts = [title]
+    for st in _strategies(cfg):
+        rows = [v for v in book(store).values() if _strategy_of(v) == st["name"] and v["ts"] >= since]
+        label = f"Στρατηγική {st['name']} (+{st['tp']:.0f}/{st['sl']:.0f})"
+        parts.append(_summary(f"📘 <b>{label}</b>", rows, pos) if rows else f"📘 <b>{label}</b>: καμία εγγραφή")
+    parts.append(_decisions_block(cfg, store, since, pos))
+    return "\n\n".join(parts)
 
 
 def maybe_report(cfg: dict, store, tg) -> None:
@@ -238,6 +348,7 @@ def maybe_report(cfg: dict, store, tg) -> None:
     tc = _tc(cfg)
     if not tc.get("enabled", True):
         return
+    poll_decisions(cfg, store, tg)
     tz = _tz(cfg)
     now = time.time()
     every = float(tc.get("report_every_minutes", 30))

@@ -5,7 +5,7 @@ import time
 
 import requests
 
-from .http import SESSION, get_json
+from .http import SESSION, get_json, post_json
 
 log = logging.getLogger("scanner")
 URL = "https://api.telegram.org/bot{token}/sendMessage"
@@ -63,16 +63,22 @@ class Telegram:
             else:
                 log.warning("No TELEGRAM_CHAT_ID and nobody wrote to the bot yet — send /start to your bot")
 
-    def send(self, text: str) -> bool:
+    def send(self, text: str, buttons: list | None = None) -> bool:
+        """buttons: γραμμές από (ετικέτα, callback_data) — κουμπιά κάτω από το μήνυμα."""
         self.sent.append(text)
         if self.dry_run or not (self.token and self.chat_id):
             print("\n----- TELEGRAM (dry-run) -----\n" + text + "\n------------------------------", flush=True)
             return self.dry_run  # not delivered when the chat id is missing
         url = URL.format(token=self.token)
+        markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]} \
+            if buttons else None
         html_body = {"chat_id": self.chat_id, "text": text[:4000], "parse_mode": "HTML",
                      "disable_web_page_preview": True}
         plain_body = {"chat_id": self.chat_id, "text": strip_tags(text)[:4000],
                       "disable_web_page_preview": True}
+        if markup:
+            html_body["reply_markup"] = markup
+            plain_body["reply_markup"] = markup
         body = html_body
         result = _post(url, body)
         if result == "parse":  # σπασμένο HTML: ίδιο κείμενο χωρίς tags
@@ -84,3 +90,17 @@ class Telegram:
             time.sleep(3)
             result = _post(url, body)
         return result == "ok"
+
+
+def get_updates(token: str, offset: int) -> list[dict]:
+    """Νέα μηνύματα/κλικ στο bot από το offset. Χρησιμοποιείται για τα κουμπιά επιλογής."""
+    data = get_json(f"https://api.telegram.org/bot{token}/getUpdates",
+                    params={"offset": offset, "timeout": 0, "allowed_updates": '["callback_query"]'},
+                    timeout=15) or {}
+    return data.get("result") or []
+
+
+def answer_callback(token: str, callback_id: str, text: str) -> None:
+    """Σβήνει το «φόρτωμα» στο κουμπί και δείχνει μικρό μήνυμα επιβεβαίωσης."""
+    post_json(f"https://api.telegram.org/bot{token}/answerCallbackQuery",
+              {"callback_query_id": callback_id, "text": text[:180]}, timeout=15)

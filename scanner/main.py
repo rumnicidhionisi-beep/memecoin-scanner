@@ -90,10 +90,8 @@ class Listener:
                 self.hits[pid] = self.hits.get(pid, 0) + 1
                 if pc.get("early_warning", True) and self.hits[pid] <= 2:
                     ok, why = legit.gate(n, self.store, self.cfg)
-                    sym = msg.get("symbol", "")
-                    if ok and not legit.migrated(msg["mint"], self.store) and not self.store.symbol_alerted(sym, "warn"):
+                    if ok and not legit.migrated(msg["mint"], self.store):
                         self.tg.send(alerts.new_token_alert(msg, n))
-                        self.store.mark_symbol(sym, "warn")
                     else:
                         log.info("  ~ ⚡ %s παρακάμφθηκε: %s%s", msg.get("symbol", ""), why,
                                  " · έγινε migration" if legit.migrated(msg["mint"], self.store) else "")
