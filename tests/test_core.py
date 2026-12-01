@@ -429,3 +429,15 @@ def test_fast_coin_without_narrative_goes_to_digest_only(monkeypatch, cfg, store
     evs = [e for e in store.data["events"] if e["type"] == "coin"]
     assert evs and evs[0]["symbol"] == "QUIET" and "μόνο σύνοψη" in evs[0]["why"]
     assert store.data["alerted"]["Q1"]["score"] > 0  # not re-evaluated every cycle
+
+
+def test_trending_token_is_evaluated_once(monkeypatch, cfg, store, tg):
+    calls = []
+    monkeypatch.setattr(agents.dex, "boosted_solana_tokens", lambda: ["T9"])
+    monkeypatch.setattr(agents.dex, "pairs_for_tokens",
+                        lambda mints: [pair("TRND", "Trend", "T9", age_h=2, mc=120000, v1=50000)])
+    monkeypatch.setattr(agents, "evaluate", lambda m, c, s, t, *a, **k: calls.append((m["symbol"], k.get("lane"))))
+    agents.trending_agent(cfg, store, tg, {})
+    agents.trending_agent(cfg, store, tg, {})  # same token again: not re-evaluated
+    assert calls == [("TRND", "trending")]
+    assert "T9" in store.data["trend_seen"]
