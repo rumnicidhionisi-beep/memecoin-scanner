@@ -1,0 +1,59 @@
+name: PumpPortal probe
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install websockets
+      - name: Listen to PumpPortal for 150 seconds
+        run: |
+          cat > probe.py <<'PY'
+          import asyncio, json, time
+          import websockets
+          async def main():
+              end = time.time() + 150
+              got = {"create": 0, "migration": 0, "trade": 0, "other": 0}
+              mints = []
+              async with websockets.connect("wss://pumpportal.fun/api/data", ping_interval=20) as ws:
+                  await ws.send(json.dumps({"method": "subscribeNewToken"}))
+                  await ws.send(json.dumps({"method": "subscribeMigration"}))
+                  subscribed_trades = False
+                  while time.time() < end:
+                      try:
+                          raw = await asyncio.wait_for(ws.recv(), timeout=max(1, end - time.time()))
+                      except asyncio.TimeoutError:
+                          break
+                      m = json.loads(raw)
+                      if not isinstance(m, dict):
+                          print("PROBE raw:", str(m)[:300]); continue
+                      tx = m.get("txType")
+                      if tx == "create" and m.get("mint"):
+                          got["create"] += 1
+                          if got["create"] <= 2:
+                              print("PROBE create:", json.dumps(m)[:900])
+                          if len(mints) < 5:
+                              mints.append(m["mint"])
+                              if len(mints) == 5 and not subscribed_trades:
+                                  await ws.send(json.dumps({"method": "subscribeTokenTrade", "keys": mints}))
+                                  subscribed_trades = True
+                      elif "migrat" in json.dumps(m).lower() and got["migration"] < 4:
+                          got["migration"] += 1
+                          print("PROBE migration:", json.dumps(m)[:900])
+                      elif m.get("mint") and got["trade"] < 6:
+                          got["trade"] += 1
+                          print("PROBE trade:", json.dumps(m)[:900])
+                      else:
+                          got["other"] += 1
+                          if got["other"] <= 3:
+                              print("PROBE other:", json.dumps(m)[:600])
+              print("PROBE counts:", got)
+          asyncio.run(main())
+          PY
+          python probe.py
