@@ -93,6 +93,13 @@ news:
     - https://news.google.com/rss/search?q=Trump+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://cointelegraph.com/rss
     - https://decrypt.co/feed
+    # Διάσημοι + crypto μέσω ειδήσεων (δωρεάν, δεν εξαρτάται από handles)
+    - https://news.google.com/rss/search?q=%22Pump.fun%22+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=%22Logan+Paul%22+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=Kanye+crypto+OR+memecoin+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=%22Snoop+Dogg%22+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=MrBeast+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=%22Andrew+Tate%22+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
   # Truth Social του Τραμπ (συχνά γράφει εκεί πριν το X)
   truth_social:
     - https://trumpstruth.org/feed
