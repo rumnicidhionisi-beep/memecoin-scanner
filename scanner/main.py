@@ -14,7 +14,7 @@ import time
 
 from . import agents, alerts, legit, narratives as nar, premigration, tracker
 from .config import load_config
-from .sources import pumpportal, x_twitter
+from .sources import calls_channel, pumpportal, x_twitter
 from .store import Store
 from .telegram import Telegram
 
@@ -45,6 +45,10 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
             agents.trending_agent(cfg, store, tg, stats)
         except Exception:
             log.exception("trending agent failed")
+    try:
+        calls_channel.check(cfg, store)     # κανάλια κλήσεων: μόνο καταγραφή, χωρίς ειδοποιήσεις
+    except Exception:
+        log.exception("calls channel check failed")
     try:
         tracker.update(cfg, store)          # τιμές των ανοιχτών σημάτων (κερδοφόρο / χαμένο / rug)
         tracker.maybe_report(cfg, store, tg)  # έλεγχος κάθε 30' + σύνοψη ημέρας
