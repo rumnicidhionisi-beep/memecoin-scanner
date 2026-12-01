@@ -41,13 +41,30 @@ def outlet(feed: str) -> str:
     return host.removeprefix("www.")
 
 
+_feed_cache: dict[str, tuple[float, str]] = {}  # url -> (ts, text): μόνο μέσα στη βάρδια
+
+
+def _cached_text(feed: str, every_s: float) -> str | None:
+    """Google News απαντάει 429 όταν το ρωτάμε σε κάθε κύκλο· ξαναδιαβάζουμε κάθε feed κάθε `every_s`."""
+    now = time.time()
+    hit = _feed_cache.get(feed)
+    if hit and now - hit[0] < every_s:
+        return hit[1]
+    txt = get_text(feed)
+    if txt:
+        _feed_cache[feed] = (now, txt)
+        return txt
+    return hit[1] if hit else None  # αποτυχία: κρατάμε ό,τι είχαμε
+
+
 def fetch(cfg: dict, max_age_hours: float = 6) -> list[dict]:
     nc = cfg.get("news", {})
     words = [w.lower() for w in nc.get("must_contain_any", [])]
     cutoff = time.time() - max_age_hours * 3600
+    every_s = float(nc.get("refresh_minutes", 15)) * 60
     out = []
     for feed in nc.get("feeds", []) + nc.get("truth_social", []):
-        txt = get_text(feed)
+        txt = _cached_text(feed, every_s)
         if not txt:
             continue
         truth = "trumpstruth" in feed

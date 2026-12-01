@@ -1,15 +1,18 @@
 import html
 import logging
+import re
 import time
 
-from .http import get_json, post_json
+import requests
+
+from .http import SESSION, get_json
 
 log = logging.getLogger("scanner")
+URL = "https://api.telegram.org/bot{token}/sendMessage"
 
 
 def strip_tags(s: str) -> str:
     """Κείμενο χωρίς HTML tags, με τις οντότητες (&amp; κλπ) ξανά σε κανονικούς χαρακτήρες."""
-    import re
     return html.unescape(re.sub(r"<[^>]+>", "", s))
 
 
@@ -28,6 +31,27 @@ def discover_chat_id(token: str) -> str:
     return ""
 
 
+def _post(url: str, body: dict) -> str:
+    """ok | parse (broken HTML) | retry (not delivered, safe to send again) | unknown (may be delivered: never resend)."""
+    try:
+        r = SESSION.post(url, json=body, timeout=40)
+    except requests.exceptions.ConnectTimeout:
+        return "retry"  # ποτέ δεν συνδέθηκε, άρα δεν στάλθηκε
+    except requests.exceptions.ConnectionError:
+        return "retry"
+    except requests.exceptions.RequestException as e:
+        log.warning("Telegram: %s — δεν ξαναστέλνουμε (μπορεί να έφτασε)", type(e).__name__)
+        return "unknown"
+    if r.status_code == 400 and "parse" in r.text.lower():
+        return "parse"
+    if r.status_code >= 500:
+        return "retry"
+    if r.status_code >= 400:
+        log.warning("Telegram HTTP %s: %s", r.status_code, r.text[:200])
+        return "unknown"
+    return "ok" if (r.json() or {}).get("ok") else "unknown"
+
+
 class Telegram:
     def __init__(self, token: str, chat_id: str, dry_run: bool = False):
         self.token, self.chat_id, self.dry_run = token, chat_id, dry_run
@@ -44,20 +68,19 @@ class Telegram:
         if self.dry_run or not (self.token and self.chat_id):
             print("\n----- TELEGRAM (dry-run) -----\n" + text + "\n------------------------------", flush=True)
             return self.dry_run  # not delivered when the chat id is missing
-        # 1η προσπάθεια με HTML· αν αποτύχει (π.χ. ανοιχτό tag στην εξήγηση του Claude),
-        # ξαναστέλνουμε το ίδιο κείμενο ως απλό κείμενο χωρίς tags.
-        ok = False
-        for attempt in range(3):  # timeouts happened often: retry before giving up
-            plain = attempt > 0
-            body = {"chat_id": self.chat_id, "text": (strip_tags(text) if plain else text)[:4000],
-                    "disable_web_page_preview": True}
-            if not plain:
-                body["parse_mode"] = "HTML"
-            res = post_json(f"https://api.telegram.org/bot{self.token}/sendMessage", body, timeout=40)
-            ok = bool(res and res.get("ok"))
-            if ok:
+        url = URL.format(token=self.token)
+        html_body = {"chat_id": self.chat_id, "text": text[:4000], "parse_mode": "HTML",
+                     "disable_web_page_preview": True}
+        plain_body = {"chat_id": self.chat_id, "text": strip_tags(text)[:4000],
+                      "disable_web_page_preview": True}
+        body = html_body
+        result = _post(url, body)
+        if result == "parse":  # σπασμένο HTML: ίδιο κείμενο χωρίς tags
+            body = plain_body
+            result = _post(url, body)
+        for _ in range(2):  # μόνο για σφάλματα σύνδεσης ή 5xx, ποτέ μετά από timeout ανάγνωσης
+            if result != "retry":
                 break
-            log.warning("Telegram send failed (attempt %d, %s): %s", attempt + 1,
-                        "απλό κείμενο" if plain else "HTML", res)
             time.sleep(3)
-        return ok
+            result = _post(url, body)
+        return result == "ok"
