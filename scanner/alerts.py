@@ -77,7 +77,8 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
 def narrative_alert(n: dict) -> str:
     src = {"x": "𝕏", "tiktok": "🎵 TikTok", "news": "📰", "truth": "🇺🇸 Truth Social"}.get(n["source"], n["source"])
     kind = {"reply": " απάντησε", "retweet": " έκανε retweet", "quote": " έκανε quote"}.get(n.get("kind"), "")
-    lines = [f"📣 <b>Νέο αφήγημα</b> — {src} @{esc(n.get('author',''))}{kind}",
+    who = esc(n.get("author", "")) if n["source"] == "news" else f"@{esc(n.get('author',''))}"  # ειδήσεις: όχι «@»
+    lines = [f"📣 <b>Νέο αφήγημα</b> — {src} {who}{kind}",
              f"Πιθανό όνομα νομίσματος: <b>{esc(', '.join(n['keywords']))}</b>"]
     if n.get("why"):
         lines.append(f"💬 {esc(n['why'])}")

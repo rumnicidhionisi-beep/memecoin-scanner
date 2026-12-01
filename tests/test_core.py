@@ -392,3 +392,40 @@ def test_chat_id_from_config_without_discovery(monkeypatch):
     monkeypatch.setattr(telegram, "discover_chat_id", lambda t: "")
     tg = telegram.Telegram("tok", "7558482516")
     assert tg.chat_id == "7558482516"
+
+
+def test_news_headline_is_not_a_tweet_from_google(monkeypatch, cfg):
+    xml = """<rss><channel><item><title>Trump faces questions about Musk and Huang</title>
+    <link>https://example.com/a1</link><description>CBS News story</description>
+    <pubDate>%s</pubDate></item></channel></rss>""" % time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime())
+    cfg["news"]["truth_social"] = []
+    cfg["news"]["feeds"] = ["https://news.google.com/rss/search?q=memecoin"]
+    cfg["news"]["must_contain_any"] = []
+    monkeypatch.setattr(news, "get_text", lambda url: xml)
+    posts = news.fetch(cfg)
+    assert posts and all(p["author"] == "Google News" for p in posts)
+    msg = alerts.narrative_alert({"keywords": ["jensen"], "source": "news", "author": "Google News",
+                                  "text": "Trump faces questions", "url": "", "kind": "news", "judged": True})
+    assert "@Google News" not in msg and "Google News" in msg
+
+
+def test_top10_over_reject_limit_is_not_sent(cfg):
+    m = dex.metrics(pair("TOP", "Top", "T1"))
+    rug = {"score": 10, "danger": [], "top10_pct": 34.4, "dev_pct": 0, "insiders_pct": 0, "insiders_count": 0}
+    cfg["safety"]["reject_top10_pct"] = 25
+    res = scoring.score(m, rug, cfg)
+    assert res["rejected"] and "Top10" in res["rejected"]
+    rug["top10_pct"] = 20
+    assert scoring.score(m, rug, cfg)["rejected"] is None
+
+
+def test_fast_coin_without_narrative_goes_to_digest_only(monkeypatch, cfg, store, tg):
+    cfg["secrets"]["twitterapi_key"] = ""  # no X mentions available
+    monkeypatch.setattr(agents.dex, "latest_solana_tokens", lambda: ["Q1"])
+    monkeypatch.setattr(agents.dex, "pairs_for_tokens",
+                        lambda mints: [pair("QUIET", "Quiet", "Q1", age_h=0.4, mc=65000, v1=40000)])
+    agents.onchain_agent(cfg, store, tg, {})
+    assert tg.sent == []                       # no live message
+    evs = [e for e in store.data["events"] if e["type"] == "coin"]
+    assert evs and evs[0]["symbol"] == "QUIET" and "μόνο σύνοψη" in evs[0]["why"]
+    assert store.data["alerted"]["Q1"]["score"] > 0  # not re-evaluated every cycle

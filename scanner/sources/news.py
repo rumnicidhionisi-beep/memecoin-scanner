@@ -33,6 +33,14 @@ def parse_rss(xml_text: str) -> list[dict]:
     return out
 
 
+def outlet(feed: str) -> str:
+    """Όνομα πηγής για το μήνυμα. Τίτλοι Google News ΔΕΝ είναι ανάρτηση λογαριασμού."""
+    host = feed.split("/")[2] if "//" in feed else feed
+    if "news.google.com" in host:
+        return "Google News"
+    return host.removeprefix("www.")
+
+
 def fetch(cfg: dict, max_age_hours: float = 6) -> list[dict]:
     nc = cfg.get("news", {})
     words = [w.lower() for w in nc.get("must_contain_any", [])]
@@ -65,7 +73,7 @@ def fetch(cfg: dict, max_age_hours: float = 6) -> list[dict]:
                 "id": "news:" + hashlib.sha1((it["link"] or it["title"]).encode()).hexdigest()[:16],
                 "text": it["title"],
                 "url": it["link"],
-                "author": feed.split("/")[2],
+                "author": outlet(feed),
                 "followers": 0, "likes": 0, "retweets": 0, "views": 0,
                 "ts": it["ts"],
                 "tier": 2,

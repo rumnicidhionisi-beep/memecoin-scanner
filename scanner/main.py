@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 
-from . import agents, alerts, narratives as nar
+from . import agents, alerts, narratives as nar, tracker
 from .config import load_config
 from .sources import pumpportal, x_twitter
 from .store import Store
@@ -40,6 +40,11 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
         agents.onchain_agent(cfg, store, tg, stats)
     except Exception:
         log.exception("on-chain agent failed")
+    try:
+        tracker.update(cfg, store)          # τιμές των ανοιχτών σημάτων (κερδοφόρο / χαμένο / rug)
+        tracker.maybe_report(cfg, store, tg)  # έλεγχος κάθε 30' + σύνοψη ημέρας
+    except Exception:
+        log.exception("tracker failed")
     try:
         agents.maybe_digest(cfg, store, tg)
     except Exception:
