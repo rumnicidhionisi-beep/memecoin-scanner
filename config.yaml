@@ -159,6 +159,10 @@ safety:
 # --- Ειδοποίηση ΠΡΙΝ το migration (χρειάζεται PUMPPORTAL_API_KEY με 0,02 SOL) ---
 # Παρακολουθεί τα νομίσματα του watch list (αφήγημα) στη bonding curve και στέλνει
 # όταν το market cap περάσει alert_mc_usd, πριν το migration (~$69K).
+calls_channel:                # μόνο καταγραφή: δεν στέλνει ειδοποιήσεις
+  enabled: true
+  channels: ["csolbix"]      # Solbix Community Calls (t.me/s/csolbix)
+
 pre_migration:
   enabled: true
   alert_mc_usd: 25000
