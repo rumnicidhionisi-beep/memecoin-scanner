@@ -48,6 +48,16 @@ class Store:
             return False
         return score >= prev["score"] + 15
 
+    def symbol_alerted(self, symbol: str, kind: str = "full", hours: float = 6) -> bool:
+        """Ίδιο όνομα νομίσματος (copies με άλλο mint) δεν ξαναστέλνεται μέσα σε `hours`.
+        kind: «warn» = ⚡ προειδοποίηση, «full» = πλήρης ειδοποίηση (ξεχωριστά, ώστε η πλήρης να βγαίνει μετά το ⚡)."""
+        ts = self.data.get("sym_alerted", {}).get(f"{kind}:{(symbol or '').lower()}")
+        return bool(ts) and time.time() - ts < hours * 3600
+
+    def mark_symbol(self, symbol: str, kind: str = "full") -> None:
+        if symbol:
+            self.data.setdefault("sym_alerted", {})[f"{kind}:{symbol.lower()}"] = time.time()
+
     def mark_alerted(self, mint: str, score: float) -> None:
         self.data["alerted"][mint] = {"ts": time.time(), "score": score}
 
@@ -94,6 +104,7 @@ class Store:
         self.data["watch"] = {m: v for m, v in self.data["watch"].items() if now - v["ts"] < 86400}
         self.data["tracked"] = {m: v for m, v in self.data.get("tracked", {}).items() if now - v["ts"] < 8 * 86400}
         self.data["pre_alerted"] = {m: t for m, t in self.data.get("pre_alerted", {}).items() if now - t < 3 * 86400}
+        self.data["sym_alerted"] = {s: t for s, t in self.data.get("sym_alerted", {}).items() if now - t < 2 * 86400}
 
     def save(self) -> None:
         self.prune()

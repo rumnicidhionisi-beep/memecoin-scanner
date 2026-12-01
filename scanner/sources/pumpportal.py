@@ -24,14 +24,15 @@ def route(msg, on_new_token, on_migration=None) -> None:
         log.exception("%s handler failed", kind)
 
 
-async def stream(on_new_token, duration_s: float | None = None, on_migration=None):
+async def stream(on_new_token, duration_s: float | None = None, on_migration=None, api_key: str = ""):
     """Listen until `duration_s` seconds pass (None = forever). Reconnects on errors."""
     loop = asyncio.get_running_loop()
     end = loop.time() + duration_s if duration_s else None
     backoff = 2
     while end is None or loop.time() < end:
         try:
-            async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=20) as ws:
+            url = f"{WS_URL}?api-key={api_key}" if api_key else WS_URL  # το κλειδί δεν εμφανίζεται στα logs
+            async with websockets.connect(url, ping_interval=20, ping_timeout=20) as ws:
                 await ws.send(json.dumps({"method": "subscribeNewToken"}))
                 await ws.send(json.dumps({"method": "subscribeMigration"}))  # μόνο για καταγραφή (probe)
                 log.info("PumpPortal connected (new tokens)")

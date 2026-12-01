@@ -82,6 +82,10 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     ac = cfg.get("alerts", {})
     if res["score"] < ac.get("min_score", 55) or not store.should_alert(m["mint"], res["score"]):
         return res
+    if store.symbol_alerted(m.get("symbol", "")):  # ίδιο όνομα νομίσματος τις τελευταίες 6 ώρες
+        store.mark_alerted(m["mint"], res["score"])
+        log.info("  ~ %s: ήδη στάλθηκε αυτό το όνομα, δεν ξαναστέλνουμε", m.get("symbol", ""))
+        return res
     # γρήγορο νόμισμα χωρίς κανένα αφήγημα ή tweet από 5K+ λογαριασμό: δεν στέλνουμε ζωντανά (έρχεται στη σύνοψη)
     quiet = (lane in ("early", "survivors") and narrative is None
              and not ac.get("live_fast_without_narrative", False)
@@ -94,8 +98,10 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
         return res
     ex = explain.explain(m, res, narrative, mentions, copies,
                          s["anthropic_key"] if ac.get("explain", True) else "", s["anthropic_model"])
-    if tg.send(alerts.token_alert(m, res, cfg, narrative, ex, lane)):
-        store.mark_alerted(m["mint"], res["score"])
+    sent = tg.send(alerts.token_alert(m, res, cfg, narrative, ex, lane))
+    store.mark_alerted(m["mint"], res["score"])  # σημειώνεται ακόμα κι αν απέτυχε: να μην ξαναμπεί στον επόμενο κύκλο
+    store.mark_symbol(m.get("symbol", ""))
+    if sent:
         tracker.track(cfg, store, m, lane, res["score"])
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": ex["why"]})

@@ -228,7 +228,7 @@ def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
     for i in range(4):
         li.on_new_token({"mint": f"K{i}", "symbol": "KEKIUS", "name": "Kekius Maximus", "txType": "create"})
     li.on_new_token({"mint": "Z", "symbol": "ZZZ", "name": "nothing"})
-    assert len(tg.sent) == 2  # ⚡ early warning capped
+    assert len(tg.sent) == 1  # ⚡ μία φορά για το όνομα, όχι για κάθε αντίγραφο
     li.drain()
     assert set(store.watched(6)) == {"K0", "K1", "K2", "K3"}
     # later K2 gets traction -> full alert
@@ -465,17 +465,47 @@ def test_trending_token_is_evaluated_once(monkeypatch, cfg, store, tg):
     assert "T9" in store.data["trend_seen"]
 
 
+class _Resp:
+    def __init__(self, code, body):
+        self.status_code, self.text, self._b = code, str(body), body
+
+    def json(self):
+        return self._b
+
+
 def test_telegram_retries_as_plain_text_when_html_is_broken(monkeypatch):
     from scanner import telegram as tg_mod
     sent = []
 
-    def fake_post(url, body, timeout=None):
-        sent.append(body)
-        return {"ok": True} if "parse_mode" not in body else None  # HTML rejected (400)
-    monkeypatch.setattr(tg_mod, "post_json", fake_post)
+    def fake_post(url, json=None, timeout=None):
+        sent.append(json)
+        if "parse_mode" in json:  # Telegram rejects the broken HTML
+            return _Resp(400, {"ok": False, "description": "can't parse entities"})
+        return _Resp(200, {"ok": True})
+    monkeypatch.setattr(tg_mod.SESSION, "post", fake_post)
     monkeypatch.setattr(tg_mod.time, "sleep", lambda s: None)
     t = tg_mod.Telegram("tok", "123")
     assert t.send("<b>ΤΕΣΤ</b> &amp; <i>open tag") is True
     assert sent[0].get("parse_mode") == "HTML"
     assert "parse_mode" not in sent[1]
     assert sent[1]["text"] == "ΤΕΣΤ & open tag"
+
+
+def test_telegram_never_resends_after_a_read_timeout(monkeypatch):
+    import requests
+    from scanner import telegram as tg_mod
+    calls = []
+
+    def fake_post(url, json=None, timeout=None):
+        calls.append(1)
+        raise requests.exceptions.ReadTimeout("slow")  # μπορεί να έφτασε ήδη
+    monkeypatch.setattr(tg_mod.SESSION, "post", fake_post)
+    monkeypatch.setattr(tg_mod.time, "sleep", lambda s: None)
+    assert tg_mod.Telegram("tok", "123").send("hi") is False
+    assert len(calls) == 1
+
+
+def test_symbol_is_alerted_once_across_mints(store):
+    store.mark_symbol("ANSEM")
+    assert store.symbol_alerted("ansem")
+    assert not store.symbol_alerted("OTHER")

@@ -90,8 +90,10 @@ class Listener:
                 self.hits[pid] = self.hits.get(pid, 0) + 1
                 if pc.get("early_warning", True) and self.hits[pid] <= 2:
                     ok, why = legit.gate(n, self.store, self.cfg)
-                    if ok and not legit.migrated(msg["mint"], self.store):
+                    sym = msg.get("symbol", "")
+                    if ok and not legit.migrated(msg["mint"], self.store) and not self.store.symbol_alerted(sym, "warn"):
                         self.tg.send(alerts.new_token_alert(msg, n))
+                        self.store.mark_symbol(sym, "warn")
                     else:
                         log.info("  ~ ⚡ %s παρακάμφθηκε: %s%s", msg.get("symbol", ""), why,
                                  " · έγινε migration" if legit.migrated(msg["mint"], self.store) else "")
@@ -108,7 +110,7 @@ class Listener:
 
 async def live(cfg, store, tg, every_min: float, duration_s: float | None = None):
     li = Listener(cfg, store, tg)
-    stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration))
+    stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key']))
     poll = cfg.get("x", {}).get("poll_seconds", 60)
     last_full = 0.0
     end = time.time() + duration_s if duration_s else None
@@ -126,7 +128,7 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
         wait = poll if end is None else max(0.0, min(poll, end - time.time()))
         await asyncio.sleep(wait)
         if stream.done():
-            stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration))
+            stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key']))
     stream.cancel()
     li.drain()
     store.save()
@@ -135,7 +137,7 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
 
 async def listen_for(cfg, store, tg, seconds: float):
     li = Listener(cfg, store, tg)
-    await pumpportal.stream(li.on_new_token, seconds, on_migration=li.on_migration)
+    await pumpportal.stream(li.on_new_token, seconds, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key'])
     li.drain()
 
 
