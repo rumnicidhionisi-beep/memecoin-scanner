@@ -91,11 +91,24 @@ class Listener:
                 if pc.get("early_warning", True) and self.hits[pid] <= 2:
                     ok, why = legit.gate(n, self.store, self.cfg)
                     if ok and not legit.migrated(msg["mint"], self.store):
-                        self.tg.send(alerts.new_token_alert(msg, n))
+                        self._early_alert(msg, n)
                     else:
                         log.info("  ~ ⚡ %s παρακάμφθηκε: %s%s", msg.get("symbol", ""), why,
                                  " · έγινε migration" if legit.migrated(msg["mint"], self.store) else "")
                 return
+
+    def _early_alert(self, msg, n):
+        """⚡ ειδοποίηση με τα κουμπιά απόφασης· καταγράφεται με είσοδο = MC τη στιγμή του μηνύματος."""
+        now = time.time()
+        if now - getattr(self, "_sol_at", 0) > 300:  # τιμή SOL: ανά 5 λεπτά, όχι σε κάθε μήνυμα
+            self._sol, self._sol_at = premigration.sol_usd(), now
+        mint = msg["mint"]
+        sent = self.tg.send(alerts.new_token_alert(msg, n), buttons=tracker.decision_buttons(self.cfg, mint))
+        mc_usd = float(msg.get("marketCapSol") or 0) * (getattr(self, "_sol", 0) or 0)
+        if sent and mc_usd > 0:
+            tracker.track(self.cfg, self.store, {"mint": mint, "symbol": msg.get("symbol", ""),
+                                                 "price": mc_usd / tracker.PUMP_SUPPLY, "mc": mc_usd},
+                          "pumpfun", 0.0, f"{n.get('source', '')}:{n.get('author', '')}")
 
     def on_migration(self, msg):
         legit.mark_migrated(msg["mint"], self.store, time.time())
