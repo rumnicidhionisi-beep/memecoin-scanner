@@ -463,3 +463,19 @@ def test_trending_token_is_evaluated_once(monkeypatch, cfg, store, tg):
     agents.trending_agent(cfg, store, tg, {})  # same token again: not re-evaluated
     assert calls == [("TRND", "trending")]
     assert "T9" in store.data["trend_seen"]
+
+
+def test_telegram_retries_as_plain_text_when_html_is_broken(monkeypatch):
+    from scanner import telegram as tg_mod
+    sent = []
+
+    def fake_post(url, body, timeout=None):
+        sent.append(body)
+        return {"ok": True} if "parse_mode" not in body else None  # HTML rejected (400)
+    monkeypatch.setattr(tg_mod, "post_json", fake_post)
+    monkeypatch.setattr(tg_mod.time, "sleep", lambda s: None)
+    t = tg_mod.Telegram("tok", "123")
+    assert t.send("<b>ΤΕΣΤ</b> &amp; <i>open tag") is True
+    assert sent[0].get("parse_mode") == "HTML"
+    assert "parse_mode" not in sent[1]
+    assert sent[1]["text"] == "ΤΕΣΤ & open tag"
