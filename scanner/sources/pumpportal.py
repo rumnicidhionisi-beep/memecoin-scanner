@@ -10,7 +10,21 @@ WS_URL = "wss://pumpportal.fun/api/data"
 _probe_left = [3]
 
 
-async def stream(on_new_token, duration_s: float | None = None):
+def route(msg, on_new_token, on_migration=None) -> None:
+    """Create -> on_new_token, migrate -> on_migration. Handler errors never kill the stream."""
+    if not isinstance(msg, dict) or not msg.get("mint"):
+        return
+    kind = msg.get("txType")
+    handler = on_new_token if kind == "create" else on_migration if kind == "migrate" else None
+    if handler is None:
+        return
+    try:
+        handler(msg)
+    except Exception:
+        log.exception("%s handler failed", kind)
+
+
+async def stream(on_new_token, duration_s: float | None = None, on_migration=None):
     """Listen until `duration_s` seconds pass (None = forever). Reconnects on errors."""
     loop = asyncio.get_running_loop()
     end = loop.time() + duration_s if duration_s else None
@@ -35,11 +49,7 @@ async def stream(on_new_token, duration_s: float | None = None):
                     if _probe_left[0] > 0 and isinstance(msg, dict) and msg.get("txType") != "create":
                         _probe_left[0] -= 1  # καταγράφουμε τα πρώτα μηνύματα migration για να δούμε τα πεδία τους
                         log.info("PROBE migration/other msg: %s", json.dumps(msg)[:600])
-                    if isinstance(msg, dict) and msg.get("mint") and msg.get("txType") == "create":
-                        try:
-                            on_new_token(msg)
-                        except Exception:  # never let one bad message kill the stream
-                            log.exception("new token handler failed")
+                    route(msg, on_new_token, on_migration)
         except (OSError, websockets.WebSocketException) as e:
             log.warning("PumpPortal disconnected: %s — retry in %ss", e, backoff)
             await asyncio.sleep(backoff)
