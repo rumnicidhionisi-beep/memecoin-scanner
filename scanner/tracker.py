@@ -72,6 +72,9 @@ def _strategy_of(v: dict) -> str:
 
 
 # ---------------------------------------------------------------- 1. άνοιγμα
+PUMP_SUPPLY = 1_000_000_000  # όλα τα νομίσματα pump.fun έχουν 1 δισ. κομμάτια: τιμή = MC / 1e9
+
+
 def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> None:
     """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς. Ένα record ανά στρατηγική."""
     if not _tc(cfg).get("enabled", True) or not m.get("mint"):
@@ -85,7 +88,10 @@ def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> 
     now = time.time()
     mc = m.get("mc") or 0
     for idx, st in enumerate(_strategies(cfg)):
-        book(store)[_key(m["mint"], idx, st["name"])] = {
+        key = _key(m["mint"], idx, st["name"])
+        if book(store).get(key, {}).get("status") == "open":
+            continue  # ήδη ανοιχτό για αυτό το νόμισμα: η είσοδος δεν αλλάζει
+        book(store)[key] = {
             "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"], "src": src or lane,
             "symbol": m.get("symbol", ""), "lane": lane, "score": score,
             "entry": price, "entry_mc": mc, "last_mc": mc,

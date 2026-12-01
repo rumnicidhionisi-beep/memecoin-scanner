@@ -4,7 +4,7 @@ Alert only: it never buys or sells. Off unless pre_migration.enabled is true AND
 import logging
 import time
 
-from . import alerts
+from . import alerts, tracker
 from .sources import dexscreener as dex
 from .sources import pumptrade
 
@@ -65,7 +65,12 @@ async def check(cfg: dict, store, tg) -> int:
     for mint, mc in hits(mcs, price, cfg, store):
         rec = watch.get(mint, {})
         store.data["pre_alerted"][mint] = time.time()  # σημειώνεται ακόμα κι αν αποτύχει
-        tg.send(alerts.pre_migration_alert(mint, rec.get("symbol", ""), mc))
+        sent_ok = tg.send(alerts.pre_migration_alert(mint, rec.get("symbol", ""), mc),
+                          buttons=tracker.decision_buttons(cfg, mint))
+        if sent_ok:
+            tracker.track(cfg, store, {"mint": mint, "symbol": rec.get("symbol", ""),
+                                       "price": mc / tracker.PUMP_SUPPLY, "mc": mc},
+                          "pre_migration", 0.0, "πριν το migration")
         store.add_event({"type": "coin", "mint": mint, "why": "πριν το migration"})
         sent += 1
     return sent
