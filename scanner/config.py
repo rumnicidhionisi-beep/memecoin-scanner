@@ -32,6 +32,7 @@ def load_config(config_path: str | None = None) -> dict:
         "twitterapi_key": os.getenv("TWITTERAPI_IO_KEY", ""),
         "apify_token": os.getenv("APIFY_TOKEN", ""),
         "anthropic_key": os.getenv("ANTHROPIC_API_KEY", ""),
+        "pumpportal_key": os.getenv("PUMPPORTAL_API_KEY", ""),
         "anthropic_model": os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5"),
     }
     return cfg

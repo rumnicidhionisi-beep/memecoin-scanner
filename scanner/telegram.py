@@ -1,5 +1,6 @@
 import html
 import logging
+import time
 
 from .http import get_json, post_json
 
@@ -37,13 +38,17 @@ class Telegram:
         if self.dry_run or not (self.token and self.chat_id):
             print("\n----- TELEGRAM (dry-run) -----\n" + text + "\n------------------------------", flush=True)
             return self.dry_run  # not delivered when the chat id is missing
-        res = post_json(
-            f"https://api.telegram.org/bot{self.token}/sendMessage",
-            {"chat_id": self.chat_id, "text": text[:4000], "parse_mode": "HTML",
-             "disable_web_page_preview": True},
-            timeout=20,
-        )
-        ok = bool(res and res.get("ok"))
-        if not ok:
-            log.warning("Telegram send failed: %s", res)
+        ok = False
+        for attempt in range(3):  # timeouts happened often: retry before giving up
+            res = post_json(
+                f"https://api.telegram.org/bot{self.token}/sendMessage",
+                {"chat_id": self.chat_id, "text": text[:4000], "parse_mode": "HTML",
+                 "disable_web_page_preview": True},
+                timeout=40,
+            )
+            ok = bool(res and res.get("ok"))
+            if ok:
+                break
+            log.warning("Telegram send failed (attempt %d): %s", attempt + 1, res)
+            time.sleep(3)
         return ok

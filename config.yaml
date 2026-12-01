@@ -149,6 +149,16 @@ safety:
   check_x_account_age: true    # λογαριασμός X ίδιας ηλικίας με το token = σημάδι rug
   min_x_account_age_days: 7
 
+# --- Ειδοποίηση ΠΡΙΝ το migration (χρειάζεται PUMPPORTAL_API_KEY με 0,02 SOL) ---
+# Παρακολουθεί τα νομίσματα του watch list (αφήγημα) στη bonding curve και στέλνει
+# όταν το market cap περάσει alert_mc_usd, πριν το migration (~$69K).
+pre_migration:
+  enabled: true
+  alert_mc_usd: 25000
+  max_mc_usd: 60000            # πάνω από αυτό είναι πολύ κοντά στο migration
+  listen_seconds: 60           # πόσο ακούμε σε κάθε βάρδια
+  max_mints: 40
+
 # --- Trending (DexScreener boosts): νόμισμα που μπαίνει στα trending → ειδοποίηση ---
 trending:
   enabled: true

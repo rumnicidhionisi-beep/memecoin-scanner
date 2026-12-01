@@ -105,6 +105,17 @@ def new_token_alert(msg: dict, n: dict) -> str:
     ])
 
 
+def pre_migration_alert(mint: str, symbol: str, mc_usd: float) -> str:
+    return "\n".join([
+        f"🎯 <b>Πριν το migration</b>: <b>${esc(symbol or mint[:6])}</b> — MC ≈ {_money(mc_usd)}",
+        "Έχει αφήγημα και ανεβαίνει στη bonding curve. Το migration γίνεται κοντά στα $69K.",
+        f"<code>{esc(mint)}</code>",
+        f'<a href="https://pump.fun/coin/{esc(mint)}">pump.fun</a> · '
+        f'<a href="https://dexscreener.com/solana/{esc(mint)}">DexScreener</a>',
+        "Μόνο ειδοποίηση: καμία εντολή αγοράς ή πώλησης.",
+    ])
+
+
 def digest(events: list[dict], minutes: int, tz: str = "Europe/Athens") -> str:
     coins = [e for e in events if e["type"] == "coin"]
     narrs = [e for e in events if e["type"] == "narrative"]
