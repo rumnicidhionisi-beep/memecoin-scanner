@@ -137,7 +137,14 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
             last_full = time.time()
         li.refresh()
         wait = poll if end is None else max(0.0, min(poll, end - time.time()))
-        await asyncio.sleep(wait)
+        # κλικ στα κουμπιά: διαβάζονται κάθε 5 δευτερόλεπτα, αλλιώς το Telegram λήγει την απάντηση (400 «too old»)
+        t_end = time.time() + wait
+        while time.time() < t_end:
+            await asyncio.sleep(min(5.0, max(0.0, t_end - time.time())))
+            try:
+                await asyncio.to_thread(tracker.poll_decisions, cfg, store, tg)
+            except Exception:
+                log.exception("decision poll failed")
         if stream.done():
             stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key']))
     stream.cancel()
