@@ -152,6 +152,7 @@ def test_musk_reply_to_coin_alert(monkeypatch, cfg, store, tg):
     t = tweet(1, "Will answer shortly", kind="reply", context_author="glennbeck",
               context="Her final wish: make Asteroid the official mascot of SpaceX")
     monkeypatch.setattr(agents, "collect_posts", lambda c, s, src=None: [t])
+    monkeypatch.setattr(agents.dex, "is_boosted", lambda mint: False)  # no network in tests
     monkeypatch.setattr(agents.dex, "search", lambda q: [
         pair("ASTEROID", "Asteroid", "AST1", age_h=0.4, mc=90000),
         pair("ASTEROID", "Asteroid", "AST2", age_h=0.3, mc=12000, v1=2500),
@@ -522,3 +523,11 @@ def test_rugcheck_red_and_flags_are_shown(cfg):
     assert "🔴 Top 10 holders: 42%" in res["rug_warn"]
     assert "🟡 Snipers: 9" in res["rug_warn"]
     assert not any("Dex Boost" in w for w in res["rug_warn"])  # ok-level checks are not warnings
+
+
+def test_dex_boost_and_volume_are_on_the_check_line(cfg):
+    m = dex.metrics(pair("A", "A", "M"))
+    m["boosted"] = True
+    res = scoring.score(m, {"score": 10, "danger": [], "full": True, "checks": []}, cfg)
+    assert res["rug_checks"][0] == "✅ Dex Boost"
+    assert any(c.startswith("📊 Vol 1h") for c in res["rug_checks"])

@@ -51,6 +51,7 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     if not store.should_alert(m["mint"], 100):  # alerted recently: don't spend API calls again
         return None
     rug = rugcheck.summary(m["mint"])
+    m["boosted"] = dex.is_boosted(m["mint"])
     x_age = None
     if cfg.get("safety", {}).get("check_x_account_age") and s["twitterapi_key"]:
         handle = scoring.x_handle(m.get("twitter", ""))
