@@ -354,8 +354,13 @@ def _by_source(rows: list[dict], pos: float) -> str:
         pl = pos / 100 * sum(v["closed_pct"] for v in vs)
         stats.append((pl, src, len(vs), won))
     stats.sort(reverse=True)
-    lines = ["<b>Ανά πηγή</b> (κλειστά, από το καλύτερο P/L)"]
-    for pl, src, n, won in stats[:10]:
+    # αν είναι πολλές πηγές, δείχνουμε τις 5 καλύτερες ΚΑΙ τις 5 χειρότερες (οι χειρότερες είναι αυτές που ψάχνουμε)
+    shown = stats if len(stats) <= 10 else stats[:5] + stats[-5:]
+    title = "<b>Ανά πηγή</b> (κλειστά, από το καλύτερο P/L)"
+    if len(stats) > 10:
+        title = f"<b>Ανά πηγή</b> ({len(stats)} πηγές · 5 καλύτερες και 5 χειρότερες)"
+    lines = [title]
+    for pl, src, n, won in shown:
         lines.append(f"• {esc(src)}: {won}/{n} κερδοφόρα · P/L {pl:+.1f}$")
     return "\n".join(lines)
 
