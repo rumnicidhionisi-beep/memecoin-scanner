@@ -103,12 +103,16 @@ class Listener:
         if now - getattr(self, "_sol_at", 0) > 300:  # τιμή SOL: ανά 5 λεπτά, όχι σε κάθε μήνυμα
             self._sol, self._sol_at = premigration.sol_usd(), now
         mint = msg["mint"]
+        if not self.store.should_alert(mint, 0):  # έχει ήδη σταλεί ειδοποίηση για αυτό το νόμισμα
+            return
         sent = self.tg.send(alerts.new_token_alert(msg, n), buttons=tracker.decision_buttons(self.cfg, mint))
         mc_usd = float(msg.get("marketCapSol") or 0) * (getattr(self, "_sol", 0) or 0)
+        if sent:
+            self.store.mark_alerted(mint, 0)  # ένα μήνυμα ανά νόμισμα: η 🟢 ειδοποίηση δεν θα ξαναστείλει το ίδιο mint
         if sent and mc_usd > 0:
             tracker.track(self.cfg, self.store, {"mint": mint, "symbol": msg.get("symbol", ""),
                                                  "price": mc_usd / tracker.PUMP_SUPPLY, "mc": mc_usd},
-                          "pumpfun", 0.0, f"{n.get('source', '')}:{n.get('author', '')}")
+                          "pumpfun", 0.0, f"{n.get('source', '')}:{n.get('author', '')}", n)
 
     def on_migration(self, msg):
         legit.mark_migrated(msg["mint"], self.store, time.time())

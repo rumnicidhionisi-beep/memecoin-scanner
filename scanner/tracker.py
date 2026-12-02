@@ -75,7 +75,7 @@ def _strategy_of(v: dict) -> str:
 PUMP_SUPPLY = 1_000_000_000  # όλα τα νομίσματα pump.fun έχουν 1 δισ. κομμάτια: τιμή = MC / 1e9
 
 
-def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> None:
+def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "", narr: dict | None = None) -> None:
     """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς. Ένα record ανά στρατηγική."""
     if not _tc(cfg).get("enabled", True) or not m.get("mint"):
         return
@@ -87,6 +87,8 @@ def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> 
         return
     now = time.time()
     mc = m.get("mc") or 0
+    news = ((narr or {}).get("text") or "").strip()[:90]
+    news_url = (narr or {}).get("url", "") or ""
     for idx, st in enumerate(_strategies(cfg)):
         key = _key(m["mint"], idx, st["name"])
         if book(store).get(key, {}).get("status") == "open":
@@ -99,6 +101,7 @@ def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "") -> 
             "peak_pct": 0.0, "trough_pct": 0.0, "misses": 0,
             "status": "open",            # open | win | loss | expired
             "rug": False, "closed_ts": None, "closed_pct": None,
+            "news": news, "news_url": news_url,
         }
 
 
@@ -365,6 +368,28 @@ def _by_source(rows: list[dict], pos: float) -> str:
     return "\n".join(lines)
 
 
+def _by_news(rows: list[dict], pos: float) -> str:
+    """Κλειστά σήματα ανά είδηση/tweet που τα προκάλεσε (καλύτερες 5 και χειρότερες 5)."""
+    groups: dict[str, list[dict]] = {}
+    for v in rows:
+        if v["status"] != "open":
+            key = (v.get("news") or "").strip() or f"(χωρίς κείμενο: {v.get('src') or 'άγνωστη'})"
+            groups.setdefault(key[:80], []).append(v)
+    if not groups:
+        return ""
+    stats = []
+    for key, vs in groups.items():
+        won = sum(1 for v in vs if _is_win(v))
+        pl = pos / 100 * sum(v["closed_pct"] for v in vs)
+        stats.append((pl, key, len(vs), won))
+    stats.sort(reverse=True)
+    shown = stats if len(stats) <= 10 else stats[:5] + stats[-5:]
+    lines = ["<b>Ανά είδηση</b> (κλειστά, από το καλύτερο P/L)"]
+    for pl, key, n, won in shown:
+        lines.append(f"• {esc(key)}: {won}/{n} κερδοφόρα · P/L {pl:+.1f}$")
+    return "\n".join(lines)
+
+
 def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
     parts = [title]
     for st in _strategies(cfg):
@@ -375,6 +400,9 @@ def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> 
             src_block = _by_source(rows, pos)
             if src_block:
                 parts.append(src_block)
+            news_block = _by_news(rows, pos)
+            if news_block:
+                parts.append(news_block)
     parts.append(_decisions_block(cfg, store, since, pos))
     return "\n\n".join(parts)
 

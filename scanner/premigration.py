@@ -65,9 +65,12 @@ async def check(cfg: dict, store, tg) -> int:
     for mint, mc in hits(mcs, price, cfg, store):
         rec = watch.get(mint, {})
         store.data["pre_alerted"][mint] = time.time()  # σημειώνεται ακόμα κι αν αποτύχει
+        if not store.should_alert(mint, 0):  # ήδη ειδοποιήθηκε ως άλλο είδος σήματος
+            continue
         sent_ok = tg.send(alerts.pre_migration_alert(mint, rec.get("symbol", ""), mc),
                           buttons=tracker.decision_buttons(cfg, mint))
         if sent_ok:
+            store.mark_alerted(mint, 0)
             tracker.track(cfg, store, {"mint": mint, "symbol": rec.get("symbol", ""),
                                        "price": mc / tracker.PUMP_SUPPLY, "mc": mc},
                           "pre_migration", 0.0, "πριν το migration")
