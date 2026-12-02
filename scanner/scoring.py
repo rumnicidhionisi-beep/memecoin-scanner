@@ -187,7 +187,7 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
     flags = [f for f in flags if f]
     warn = list(dict.fromkeys(warn))
     total = max(0, min(100, safety + market + speed + narr))
-    holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count")} if rug else {}
+    holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count", "top_holders")} if rug else {}
     return {"score": total, "rejected": rejected, "reasons": reasons, "flags": flags, "holders": holders,
             "rug_warn": warn,
             "social": social or {},
