@@ -65,6 +65,9 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
             short = f"{a[:4]}…{a[-4:]}" if len(a) > 10 else a or "?"
             lines.append(f"  • <code>{esc(short)}</code>: <b>{th.get('pct', 0):.1f}%</b>"
                          f"{' · insider' if th.get('insider') else ''}")
+    allc = res.get("rug_checks") or []
+    if allc:
+        lines.append("🧪 " + " · ".join(esc(c) for c in allc[:20]))
     rw = res.get("rug_warn") or []
     if rw:
         lines.append("")
