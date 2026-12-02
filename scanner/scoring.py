@@ -59,7 +59,7 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
           social: dict | None = None) -> dict:
     sc = cfg.get("safety", {})
     oc = cfg.get("onchain", {})
-    reasons, flags = [], []
+    reasons, flags, warn = [], [], []
     rejected = None
 
     # ---------- safety (max 20) ----------
@@ -101,6 +101,12 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
             reasons.append(f"Holders καθαροί: Top10 {t10:.0f}% · Dev {dev or 0:.1f}% · Insiders {ins or 0:.0f}%")
         for d in rug.get("danger", [])[:3]:
             flags.append(f"⚠️ {d}")
+        for c in rug.get("checks", []):
+            if c.get("level") in ("danger", "warn") and c.get("name"):
+                warn.append(("🔴 " if c["level"] == "danger" else "🟡 ") + f"{c['name']}"
+                            + (f": {c['value']}" if c.get("value") else ""))
+        if rug.get("danger"):
+            warn.insert(0, "🔴 RugCheck ΚΟΚΚΙΝΟ — επικίνδυνο: " + ", ".join(rug["danger"][:4]))
     if x_age_days is not None and x_age_days < sc.get("min_x_account_age_days", 7):
         safety -= 8
         flags.append(f"Λογαριασμός X μόλις {x_age_days:.0f} ημερών (σημάδι rug)")
@@ -179,8 +185,10 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
             flags.append("Πολλά tweets από 1–2 λογαριασμούς — πιθανή τεχνητή προώθηση")
 
     flags = [f for f in flags if f]
+    warn = list(dict.fromkeys(warn))
     total = max(0, min(100, safety + market + speed + narr))
     holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count")} if rug else {}
     return {"score": total, "rejected": rejected, "reasons": reasons, "flags": flags, "holders": holders,
+            "rug_warn": warn,
             "social": social or {},
             "parts": {"safety": safety, "market": market, "speed": speed, "narrative": narr}}

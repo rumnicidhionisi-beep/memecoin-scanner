@@ -100,6 +100,7 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     if sent:
         src = (f"{narrative.get('source', '')}:{narrative.get('author', '')}" if narrative
                else f"χωρίς αφήγημα ({lane})")
+        m["rug_warn"] = res.get("rug_warn") or []
         tracker.track(cfg, store, m, lane, res["score"], src, narrative)
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": ex["why"]})
