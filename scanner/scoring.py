@@ -59,7 +59,7 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
           social: dict | None = None) -> dict:
     sc = cfg.get("safety", {})
     oc = cfg.get("onchain", {})
-    reasons, flags, warn = [], [], []
+    reasons, flags, warn, checks_all = [], [], [], []
     rejected = None
 
     # ---------- safety (max 20) ----------
@@ -102,6 +102,8 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
         for d in rug.get("danger", [])[:3]:
             flags.append(f"⚠️ {d}")
         for c in rug.get("checks", []):
+            icon = {"danger": "🔴", "warn": "🟡"}.get(c.get("level"), "✅")
+            checks_all.append(f"{icon} {c.get('name', '')}" + (f" {c['value']}" if c.get("value") else ""))
             if c.get("level") in ("danger", "warn") and c.get("name"):
                 warn.append(("🔴 " if c["level"] == "danger" else "🟡 ") + f"{c['name']}"
                             + (f": {c['value']}" if c.get("value") else ""))
@@ -189,6 +191,6 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
     total = max(0, min(100, safety + market + speed + narr))
     holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count", "top_holders")} if rug else {}
     return {"score": total, "rejected": rejected, "reasons": reasons, "flags": flags, "holders": holders,
-            "rug_warn": warn,
+            "rug_warn": warn, "rug_checks": checks_all,
             "social": social or {},
             "parts": {"safety": safety, "market": market, "speed": speed, "narrative": narr}}
