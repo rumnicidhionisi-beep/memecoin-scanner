@@ -46,10 +46,13 @@ def _from_report(data: dict) -> dict:
             dev_pct = (float(cb) / float(supply) * 100) if float(cb) > ui_supply else (float(cb) / ui_supply * 100)
         except (TypeError, ValueError, ZeroDivisionError):
             dev_pct = None
+    checks = [{"name": str(r.get("name", "")), "value": str(r.get("value", "") or ""),
+               "level": str(r.get("level", "")).lower()} for r in risks if isinstance(r, dict)]
     return {
         "score": data.get("score_normalised", data.get("score")),
         "risks": names,
         "danger": danger,
+        "checks": checks,
         "mint_authority": bool(data.get("mintAuthority")),
         "freeze_authority": bool(data.get("freezeAuthority")),
         "top10_pct": round(top10, 1) if top10 is not None else None,
@@ -75,9 +78,11 @@ def _from_summary(data: dict) -> dict:
                 top10 = float(str(r.get("value", "")).replace("%", "").strip())
             except ValueError:
                 pass
+    checks = [{"name": str(r.get("name", "")), "value": str(r.get("value", "") or ""),
+               "level": str(r.get("level", "")).lower()} for r in risks if isinstance(r, dict)]
     return {
         "score": data.get("score_normalised", data.get("score")),
-        "risks": names, "danger": danger,
+        "risks": names, "danger": danger, "checks": checks,
         "mint_authority": "mint authority" in low, "freeze_authority": "freeze authority" in low,
         "top10_pct": top10, "dev_pct": None, "insiders_pct": None, "insiders_count": None,
         "insider_networks": None, "rugged": bool(data.get("rugged")), "full": False,

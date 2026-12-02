@@ -503,3 +503,15 @@ def test_telegram_never_resends_after_a_read_timeout(monkeypatch):
     monkeypatch.setattr(tg_mod.time, "sleep", lambda s: None)
     assert tg_mod.Telegram("tok", "123").send("hi") is False
     assert len(calls) == 1
+
+
+def test_rugcheck_red_and_flags_are_shown(cfg):
+    rug = {"score": 30, "danger": ["Top 10 holders"], "rugged": False, "full": True,
+           "checks": [{"name": "Top 10 holders", "value": "42%", "level": "danger"},
+                      {"name": "Snipers", "value": "9", "level": "warn"},
+                      {"name": "Dex Boost", "value": "", "level": "good"}]}
+    res = scoring.score(dex.metrics(pair("A", "A", "M")), rug, cfg)
+    assert any(w.startswith("🔴 RugCheck ΚΟΚΚΙΝΟ") for w in res["rug_warn"])
+    assert "🔴 Top 10 holders: 42%" in res["rug_warn"]
+    assert "🟡 Snipers: 9" in res["rug_warn"]
+    assert not any("Dex Boost" in w for w in res["rug_warn"])  # ok-level checks are not warnings

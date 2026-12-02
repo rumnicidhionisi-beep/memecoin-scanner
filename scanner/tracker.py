@@ -102,6 +102,8 @@ def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "", nar
             "status": "open",            # open | win | loss | expired
             "rug": False, "closed_ts": None, "closed_pct": None,
             "news": news, "news_url": news_url,
+            "rugw": [w.split(": ")[0].lstrip("🔴🟡 ").strip() for w in (m.get("rug_warn") or [])
+                     if not w.startswith("🔴 RugCheck")],
         }
 
 
@@ -397,6 +399,27 @@ def _by_news(rows: list[dict], pos: float) -> str:
     return "\n".join(lines)
 
 
+def _by_flag(rows: list[dict]) -> str:
+    """Πόσα rugs είχαν κάθε σημαία RugCheck, σε σύγκριση με όλα τα κλειστά σήματα που την είχαν."""
+    closed = [v for v in rows if v["status"] != "open"]
+    rugs = [v for v in closed if v["rug"]]
+    if not closed:
+        return ""
+    count_all: dict[str, int] = {}
+    count_rug: dict[str, int] = {}
+    for v in closed:
+        for f in set(v.get("rugw") or []):
+            count_all[f] = count_all.get(f, 0) + 1
+            if v["rug"]:
+                count_rug[f] = count_rug.get(f, 0) + 1
+    if not count_all:
+        return ""
+    lines = [f"<b>Σημαίες RugCheck</b> (rugs: {len(rugs)} από {len(closed)} κλειστά)"]
+    for f, n in sorted(count_all.items(), key=lambda kv: -count_rug.get(kv[0], 0))[:8]:
+        lines.append(f"• {esc(f)}: σε {count_rug.get(f, 0)} rugs · σε {n} σήματα συνολικά")
+    return "\n".join(lines)
+
+
 def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
     parts = [title]
     for st in _strategies(cfg):
@@ -407,6 +430,9 @@ def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> 
             src_block = _by_source(rows, pos)
             if src_block:
                 parts.append(src_block)
+            flag_block = _by_flag(rows)
+            if flag_block:
+                parts.append(flag_block)
             news_block = _by_news(rows, pos)
             if news_block:
                 parts.append(news_block)

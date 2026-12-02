@@ -60,6 +60,11 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         lines.append(f"👥 <b>Holders:</b> Top10 {_p(h.get('top10_pct'))} · Dev {_p(h.get('dev_pct'))} · "
                      f"Insiders {_p(h.get('insiders_pct'))}"
                      f"{' (' + str(h.get('insiders_count')) + ')' if h.get('insiders_count') else ''}")
+    rw = res.get("rug_warn") or []
+    if rw:
+        lines.append("")
+        lines.append("🛡️ <b>Έλεγχος RugCheck:</b>")
+        lines += [f"• {esc(w)}" for w in rw[:12]]
     if narrative and narrative.get("url"):
         lines.append(f'🔗 <a href="{esc(narrative["url"])}">Η ανάρτηση</a>')
     extra = [f for f in res["flags"] if f != ex["risk"]][:3]
