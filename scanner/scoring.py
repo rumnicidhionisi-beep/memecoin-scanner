@@ -188,6 +188,10 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
 
     flags = [f for f in flags if f]
     warn = list(dict.fromkeys(warn))
+    checks_all.insert(0, ("✅ Dex Boost" if m.get("boosted") else "⬜ Dex Boost: όχι"))
+    if m.get("vol_1h") is not None:
+        checks_all.append(f"📊 Vol 1h ${m.get('vol_1h', 0):,.0f} · αγορές/πωλήσεις "
+                          f"{m.get('buys_1h', 0)}/{m.get('sells_1h', 0)}")
     total = max(0, min(100, safety + market + speed + narr))
     holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count", "top_holders")} if rug else {}
     return {"score": total, "rejected": rejected, "reasons": reasons, "flags": flags, "holders": holders,

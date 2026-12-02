@@ -49,6 +49,17 @@ def boosted_solana_tokens() -> list[str]:
     return list(dict.fromkeys(addrs))
 
 
+_BOOST = {"at": 0.0, "set": set()}
+
+
+def is_boosted(mint: str) -> bool:
+    """Έχει ενεργό boost στο DexScreener τώρα; (η λίστα κρατιέται 10 λεπτά)"""
+    if time.time() - _BOOST["at"] > 600:
+        s = set(boosted_solana_tokens())
+        _BOOST.update(at=time.time(), set=s)
+    return mint in _BOOST["set"]
+
+
 def best_pair_per_token(pairs: list[dict]) -> dict[str, dict]:
     """Group pairs by token. Keep the most liquid pair, but remember the OLDEST pair
     creation time = the real age of the coin (not just of a new pool)."""
