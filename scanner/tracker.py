@@ -278,6 +278,7 @@ def poll_decisions(cfg: dict, store, tg) -> None:
         _, dec, mint = parts
         sym = book(store).get(mint, {}).get("symbol", "")
         store.data.setdefault("decisions", {})[mint] = {"dec": dec, "ts": time.time(), "symbol": sym}
+        log.info("απόφαση: $%s → %s (%s)", sym or mint[:8], dec, mint)
         label = "δεν μπαίνω" if dec == "N" else f"μπαίνω με στρατηγική {dec}"
         tg_api.answer_callback(tg.token, cb.get("id", ""), f"Καταγράφηκε: ${sym} → {label}")
     if off:
