@@ -60,6 +60,11 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         lines.append(f"👥 <b>Holders:</b> Top10 {_p(h.get('top10_pct'))} · Dev {_p(h.get('dev_pct'))} · "
                      f"Insiders {_p(h.get('insiders_pct'))}"
                      f"{' (' + str(h.get('insiders_count')) + ')' if h.get('insiders_count') else ''}")
+        for th in (h.get("top_holders") or [])[:5]:
+            a = th.get("addr", "")
+            short = f"{a[:4]}…{a[-4:]}" if len(a) > 10 else a or "?"
+            lines.append(f"  • <code>{esc(short)}</code>: <b>{th.get('pct', 0):.1f}%</b>"
+                         f"{' · insider' if th.get('insider') else ''}")
     rw = res.get("rug_warn") or []
     if rw:
         lines.append("")

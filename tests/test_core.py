@@ -505,6 +505,13 @@ def test_telegram_never_resends_after_a_read_timeout(monkeypatch):
     assert len(calls) == 1
 
 
+def test_top_holders_are_listed_in_the_alert_data(cfg):
+    rug = {"score": 10, "danger": [], "full": True, "top10_pct": 15.0,
+           "top_holders": [{"addr": "ABCDEFGHIJKLMNOP1234", "pct": 10.0, "insider": False}]}
+    res = scoring.score(dex.metrics(pair("A", "A", "M")), rug, cfg)
+    assert res["holders"]["top_holders"][0]["pct"] == 10.0
+
+
 def test_rugcheck_red_and_flags_are_shown(cfg):
     rug = {"score": 30, "danger": ["Top 10 holders"], "rugged": False, "full": True,
            "checks": [{"name": "Top 10 holders", "value": "42%", "level": "danger"},

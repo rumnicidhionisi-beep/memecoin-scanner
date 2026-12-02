@@ -48,11 +48,14 @@ def _from_report(data: dict) -> dict:
             dev_pct = None
     checks = [{"name": str(r.get("name", "")), "value": str(r.get("value", "") or ""),
                "level": str(r.get("level", "")).lower()} for r in risks if isinstance(r, dict)]
+    top_holders = [{"addr": str(h.get("address") or h.get("owner") or ""), "pct": float(h.get("pct") or 0),
+                    "insider": bool(h.get("insider"))} for h in holders[:5]]
     return {
         "score": data.get("score_normalised", data.get("score")),
         "risks": names,
         "danger": danger,
         "checks": checks,
+        "top_holders": top_holders,
         "mint_authority": bool(data.get("mintAuthority")),
         "freeze_authority": bool(data.get("freezeAuthority")),
         "top10_pct": round(top10, 1) if top10 is not None else None,
