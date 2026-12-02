@@ -61,3 +61,28 @@ def test_second_alert_for_same_mint_is_skipped(tmp_path, monkeypatch):
                     {"source": "x", "author": "a", "keywords": ["k"]})
     assert len(tg.calls) == 1
     assert not store.should_alert(MINT, 60)  # the full 🟢 alert will not repeat it
+
+
+def test_click_is_recorded_marked_and_saved(tmp_path, monkeypatch):
+    from scanner import telegram as tg_api
+    cfg = load_config()
+    store = Store(tmp_path / "s.json")
+    tracker.track(cfg, store, {"mint": MINT, "symbol": "X", "price": 1e-6, "mc": 1000.0}, "pumpfun", 0.0, "a")
+    marks, answers = [], []
+    monkeypatch.setattr(tg_api, "get_updates", lambda token, off: [
+        {"update_id": 10, "callback_query": {"id": "c1", "data": f"d|A|{MINT}",
+                                              "message": {"message_id": 77, "chat": {"id": 42}}}},
+        {"update_id": 11, "callback_query": {"id": "c2", "data": f"d|A|{MINT}",
+                                              "message": {"message_id": 78, "chat": {"id": 999}}}},  # other chat: ignored
+    ])
+    monkeypatch.setattr(tg_api, "mark_chosen", lambda token, chat, mid, label: marks.append((mid, label)))
+    monkeypatch.setattr(tg_api, "answer_callback", lambda token, cid, text: answers.append(cid))
+
+    class TG:
+        token, chat_id, dry_run = "t", "42", False
+
+    tracker.poll_decisions(cfg, store, TG())
+    assert store.data["decisions"][MINT]["dec"] == "A"
+    assert marks == [(77, "μπαίνω με στρατηγική A")]
+    assert answers == ["c1"]
+    assert store.cursor("tg_offset") == 12

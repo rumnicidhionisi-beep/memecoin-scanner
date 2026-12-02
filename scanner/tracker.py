@@ -267,6 +267,7 @@ def poll_decisions(cfg: dict, store, tg) -> None:
     names = set(strategy_names(cfg))
     off = int(store.cursor("tg_offset") or 0)
     updates = tg_api.get_updates(tg.token, off)
+    handled = False
     for u in updates:
         off = max(off, int(u.get("update_id", 0)) + 1)
         cb = u.get("callback_query")
@@ -280,12 +281,18 @@ def poll_decisions(cfg: dict, store, tg) -> None:
             continue
         _, dec, mint = parts
         sym = book(store).get(mint, {}).get("symbol", "")
+        label = "δεν μπαίνω" if dec == "N" else f"μπαίνω με στρατηγική {dec}"
         store.data.setdefault("decisions", {})[mint] = {"dec": dec, "ts": time.time(), "symbol": sym}
         log.info("απόφαση: $%s → %s (%s)", sym or mint[:8], dec, mint)
-        label = "δεν μπαίνω" if dec == "N" else f"μπαίνω με στρατηγική {dec}"
+        msg_id = (cb.get("message") or {}).get("message_id")
+        if msg_id:  # η επιλογή φαίνεται στο ίδιο το μήνυμα, ακόμα κι αν χαθεί το αναδυόμενο
+            tg_api.mark_chosen(tg.token, tg.chat_id, msg_id, label.capitalize() if dec == "N" else label)
         tg_api.answer_callback(tg.token, cb.get("id", ""), f"Καταγράφηκε: ${sym} → {label}")
+        handled = True
     if off:
         store.set_cursor("tg_offset", off)
+    if handled:
+        store.save()  # να μη χαθεί η επιλογή αν σταματήσει το run
 
 
 def _outcome(store, mint: str, strategy: str, cfg: dict) -> dict | None:

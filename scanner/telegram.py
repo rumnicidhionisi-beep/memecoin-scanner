@@ -100,6 +100,14 @@ def get_updates(token: str, offset: int) -> list[dict]:
     return data.get("result") or []
 
 
+def mark_chosen(token: str, chat_id, message_id, label: str) -> None:
+    """Αντικαθιστά τα κουμπιά του μηνύματος με την επιλογή σου: φαίνεται στο ίδιο το μήνυμα."""
+    post_json(f"https://api.telegram.org/bot{token}/editMessageReplyMarkup",
+              {"chat_id": chat_id, "message_id": message_id,
+               "reply_markup": {"inline_keyboard": [[{"text": f"✅ {label}", "callback_data": "d|X|done"}]]}},
+              timeout=15)
+
+
 def answer_callback(token: str, callback_id: str, text: str) -> None:
     """Σβήνει το «φόρτωμα» στο κουμπί και δείχνει μικρό μήνυμα επιβεβαίωσης."""
     post_json(f"https://api.telegram.org/bot{token}/answerCallbackQuery",
