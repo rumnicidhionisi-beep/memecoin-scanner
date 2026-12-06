@@ -12,6 +12,7 @@ x:
   poll_seconds: 120            # live mode: έλεγχος X κάθε 2' (60 = πιο γρήγορα αλλά ~2x κόστος twitterapi)
   # tier 1 = διάσημοι: ό,τι γράφουν/απαντούν/κάνουν retweet μπορεί να γίνει memecoin σε λεπτά
   tier1:
+    - elonmusk
     - realDonaldTrump
     - POTUS
     - WhiteHouse
@@ -20,6 +21,7 @@ x:
     - EricTrump
     - cz_binance
     - heyibinance
+    - saylor
     - VitalikButerin
     - aeyakovenko        # Toly (Solana)
     - MrBeast
@@ -33,6 +35,7 @@ x:
     - MustStopMurad
     - Orangie
     - cobie
+    - inversebrah
     - CryptoKaleo
     - notthreadguy
     - frankdegods
@@ -55,9 +58,9 @@ x:
   watch:
     enabled: true
     profiles_every_minutes: 60
-    profiles: [realDonaldTrump, cz_binance, heyibinance, JDVance, DonaldJTrumpJr, MrBeast, DogeDesigner, aeyakovenko]
+    profiles: [elonmusk, realDonaldTrump, cz_binance, heyibinance, JDVance, DonaldJTrumpJr, MrBeast, DogeDesigner, saylor, aeyakovenko]
     follows_every_minutes: 60
-    follows: [cz_binance, realDonaldTrump, heyibinance, aeyakovenko, a1lon9]
+    follows: [elonmusk, cz_binance, realDonaldTrump, heyibinance, aeyakovenko, a1lon9]
   # Viral tweets από οποιονδήποτε που μιλάνε για memecoin
   viral_search:
     enabled: true
