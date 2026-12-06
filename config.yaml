@@ -93,6 +93,8 @@ news:
     - https://news.google.com/rss/search?q=Trump+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://cointelegraph.com/rss
     - https://decrypt.co/feed
+    - https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml   # CoinDesk: επιβεβαιωμένα ειδησεογραφικά άρθρα
+    - https://www.theblock.co/rss.xml                                   # The Block: ειδήσεις αγοράς/κρυπτο
     # Διάσημοι + crypto μέσω ειδήσεων (δωρεάν, δεν εξαρτάται από handles)
     - https://news.google.com/rss/search?q=%22Pump.fun%22+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://news.google.com/rss/search?q=%22Logan+Paul%22+crypto+when:1d&hl=en-US&gl=US&ceid=US:en

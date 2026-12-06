@@ -206,7 +206,7 @@ def test_narrative_only_alert_needs_claude(monkeypatch, cfg, store, tg):
     assert len(tg.sent) == 1 and "Νέο αφήγημα" in tg.sent[0] and "broccoli" in tg.sent[0]
 
 
-def test_onchain_early_coin_with_mentions(monkeypatch, cfg, store, tg):
+def test_onchain_early_coin_without_narrative_is_summary_only(monkeypatch, cfg, store, tg):
     cfg["secrets"]["twitterapi_key"] = "k"
     monkeypatch.setattr(agents.x_twitter, "account_age_days", lambda *a: 400)
     monkeypatch.setattr(agents.dex, "latest_solana_tokens", lambda: ["E1"])
@@ -216,8 +216,9 @@ def test_onchain_early_coin_with_mentions(monkeypatch, cfg, store, tg):
         {"author": "kolguy", "followers": 120000, "likes": 900, "text": "$RUNNER the dog from the viral video"},
         {"author": "kol2", "followers": 8000, "likes": 50, "text": "$RUNNER"}])
     agents.onchain_agent(cfg, store, tg, {})
-    assert len(tg.sent) == 1
-    assert "γρήγορο νόμισμα" in tg.sent[0] and "@kolguy" in tg.sent[0]
+    # χωρίς αφήγημα δεν στέλνουμε ζωντανά, ούτε με tweets από 5K+ λογαριασμούς: μόνο στη σύνοψη
+    assert tg.sent == []
+    assert any("χωρίς αφήγημα" in e.get("why", "") for e in store.data.get("events", []))
 
 
 def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
