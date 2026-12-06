@@ -10,7 +10,7 @@ Both share the same safety check, score, Claude explanation and Telegram alert.
 import logging
 import time
 
-from . import alerts, explain, legit, narratives as nar, scoring, tracker
+from . import alerts, exclude, explain, legit, narratives as nar, scoring, tracker
 from .sources import dexscreener as dex, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
@@ -138,6 +138,7 @@ def collect_posts(cfg: dict, store, sources=("x", "tiktok", "news")) -> list[dic
             if not store.seen(p["id"]):
                 store.add_event({"type": "news", "text": p["text"], "url": p["url"]})
             posts.append(p)
+    posts = [p for p in posts if not exclude.excluded(p, cfg)]  # πρόσωπα που έχασαν χρήματα: όχι
     fresh = [p for p in posts if not store.seen(p["id"])]
     for p in fresh:
         store.mark_seen(p["id"])
