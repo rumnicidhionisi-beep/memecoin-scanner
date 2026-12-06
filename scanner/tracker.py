@@ -41,6 +41,12 @@ def is_tracked(store, mint: str) -> bool:
     return mint in book(store)
 
 
+def is_alert_tracked(store, mint: str) -> bool:
+    """Έχει σταλεί ΣΗΜΑ για αυτό το νόμισμα (όχι απλώς μπει στον πίνακα αφηγημάτων)."""
+    rec = book(store).get(mint)
+    return rec is not None and rec.get("lane") != "board"
+
+
 def pct_of(v: dict) -> float:
     return (v["last"] / v["entry"] - 1) * 100
 
@@ -75,39 +81,73 @@ def _strategy_of(v: dict) -> str:
 PUMP_SUPPLY = 1_000_000_000  # όλα τα νομίσματα pump.fun έχουν 1 δισ. κομμάτια: τιμή = MC / 1e9
 
 
+def _record(m: dict, st: dict, lane: str, score: float, src: str, narr: dict | None,
+            price: float, now: float) -> dict:
+    mc = m.get("mc") or 0
+    rugw = [w.split(": ")[0].lstrip("🔴🟡 ").strip() for w in (m.get("rug_warn") or [])
+            if not w.startswith("🔴 RugCheck")]
+    return {
+        "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"], "src": src or lane,
+        "symbol": m.get("symbol", ""), "lane": lane, "score": score,
+        "entry": price, "entry_mc": mc, "last_mc": mc,
+        "ts": now, "last": price, "last_ts": now,
+        "peak_pct": 0.0, "trough_pct": 0.0, "misses": 0,
+        "status": "open",            # open | win | loss | expired
+        "rug": False, "closed_ts": None, "closed_pct": None,
+        "news": ((narr or {}).get("text") or "").strip()[:90], "news_url": (narr or {}).get("url", "") or "",
+        "rugw": rugw, "feat": dict(m.get("feat") or {}), "snap": {},
+    }
+
+
+def _entry_price(m: dict) -> float:
+    try:
+        return float(m.get("price") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def track(cfg: dict, store, m: dict, lane: str, score: float, src: str = "", narr: dict | None = None) -> None:
     """Καλείται μετά από κάθε σήμα που στάλθηκε επιτυχώς. Ένα record ανά στρατηγική."""
     if not _tc(cfg).get("enabled", True) or not m.get("mint"):
         return
-    try:
-        price = float(m.get("price") or 0)
-    except (TypeError, ValueError):
-        return
+    price = _entry_price(m)
     if price <= 0:
         return
     now = time.time()
-    mc = m.get("mc") or 0
-    news = ((narr or {}).get("text") or "").strip()[:90]
-    news_url = (narr or {}).get("url", "") or ""
     for idx, st in enumerate(_strategies(cfg)):
         key = _key(m["mint"], idx, st["name"])
-        if book(store).get(key, {}).get("status") == "open":
-            continue  # ήδη ανοιχτό για αυτό το νόμισμα: η είσοδος δεν αλλάζει
-        book(store)[key] = {
-            "mint": m["mint"], "strategy": st["name"], "tp": st["tp"], "sl": st["sl"], "src": src or lane,
-            "symbol": m.get("symbol", ""), "lane": lane, "score": score,
-            "entry": price, "entry_mc": mc, "last_mc": mc,
-            "ts": now, "last": price, "last_ts": now,
-            "peak_pct": 0.0, "trough_pct": 0.0, "misses": 0,
-            "status": "open",            # open | win | loss | expired
-            "rug": False, "closed_ts": None, "closed_pct": None,
-            "news": news, "news_url": news_url,
-            "rugw": [w.split(": ")[0].lstrip("🔴🟡 ").strip() for w in (m.get("rug_warn") or [])
-                     if not w.startswith("🔴 RugCheck")],
-        }
+        cur = book(store).get(key, {})
+        if cur.get("status") == "open" and cur.get("lane") != "board":
+            continue  # ήδη ανοιχτό σήμα για αυτό το νόμισμα: η είσοδος δεν αλλάζει
+        book(store)[key] = _record(m, st, lane, score, src, narr, price, now)
+
+
+def track_board(cfg: dict, store, m: dict, src: str, narr: dict | None = None) -> bool:
+    """Νόμισμα γύρω από αφήγημα που ΔΕΝ στέλνουμε ως σήμα: παρακολουθείται μόνο για να μετράμε την εξέλιξη.
+    Δεν κλείνει σε TP/SL· κλείνει μόνο σε rug ή μετά από max_track_hours. Ένα record ανά νόμισμα."""
+    if not _tc(cfg).get("enabled", True) or not m.get("mint"):
+        return False
+    price = _entry_price(m)
+    if price <= 0 or m["mint"] in book(store):
+        return False
+    st = {"name": "A", "tp": 0.0, "sl": -100.0}
+    book(store)[m["mint"]] = _record(m, st, "board", 0.0, src, narr, price, time.time())
+    return True
 
 
 # ---------------------------------------------------------------- 2. ενημέρωση τιμών
+HORIZONS = (("15m", 15), ("1h", 60), ("6h", 360), ("24h", 1440))
+
+
+def _snapshots(v: dict, pct: float, mc: float, now: float) -> None:
+    """Η εξέλιξη σε σταθερά σημεία: 15 λεπτά, 1 ώρα, 6 ώρες, 24 ώρες από την είσοδο."""
+    snap = v.setdefault("snap", {})
+    age_min = (now - v["ts"]) / 60
+    for name, mins in HORIZONS:
+        if name not in snap and age_min >= mins:
+            snap[name] = {"pct": round(pct, 1), "mc": mc}
+
+
 def update(cfg: dict, store) -> None:
     tc = _tc(cfg)
     if not tc.get("enabled", True):
@@ -145,6 +185,14 @@ def update(cfg: dict, store) -> None:
         pct = pct_of(v)
         v["peak_pct"] = max(v["peak_pct"], pct)
         v["trough_pct"] = min(v["trough_pct"], pct)
+        _snapshots(v, pct, v["last_mc"], now)
+
+        if v.get("lane") == "board":  # παρακολούθηση: μόνο rug ή λήξη, για να μετράμε και τα 10×
+            if pct <= rug_pct or (m.get("liq") or 0) < rug_liq:
+                _close(v, "loss", min(pct, rug_pct), now, rug=True)
+            elif now - v["ts"] >= max_s:
+                _close(v, "expired", pct, now)
+            continue
 
         if pct <= rug_pct or (m.get("liq") or 0) < rug_liq:
             _close(v, "loss", min(pct, rug_pct), now, rug=True)
@@ -188,8 +236,8 @@ def _closed_line(v: dict, tz) -> str:
 
 def _send_check(cfg: dict, store, tg, since: float, tz) -> None:
     tr = book(store)
-    open_ = [v for v in tr.values() if v["status"] == "open"]
-    new = [v for v in tr.values() if v["closed_ts"] and v["closed_ts"] > since]
+    open_ = [v for v in tr.values() if v["status"] == "open" and v.get("lane") != "board"]
+    new = [v for v in tr.values() if v["closed_ts"] and v["closed_ts"] > since and v.get("lane") != "board"]
     if not open_ and not new:
         return
     lines = [f"📊 <b>Έλεγχος τιμών</b> · {datetime.now(tz):%H:%M}",
@@ -350,6 +398,46 @@ def _maybe_summary(cfg: dict, store, tg, now: float, tz) -> None:
         text += "\n\n" + _strategy_blocks(cfg, store, now - WEEK_S, pos, "📅 <b>Εβδομάδα</b> (7 μέρες)")
     if tg.send(text):
         store.set_cursor("tracker_summary_day", day)
+    for part in _board_messages(store, midnight):  # ο πίνακας αφηγημάτων: χωρισμένος σε μηνύματα
+        tg.send(part)
+
+
+def _p(v) -> str:
+    return "?" if v is None else f"{v:.1f}%"
+
+
+def _board_messages(store, since: float) -> list[str]:
+    rows = [v for v in book(store).values() if v.get("lane") == "board" and v["ts"] >= since]
+    if not rows:
+        return []
+    rows.sort(key=lambda v: v["peak_pct"], reverse=True)
+    tenx = sum(1 for v in rows if v["peak_pct"] >= 900)
+    dbl = sum(1 for v in rows if v["peak_pct"] >= 100)
+    rugs = sum(1 for v in rows if v["rug"])
+    head = (f"📋 <b>Πίνακας αφηγημάτων</b> σήμερα: {len(rows)} νομίσματα γύρω από αφηγήματα · "
+            f"rugs {rugs} · πάνω από 2×: {dbl} · πάνω από 10×: {tenx}\n"
+            f"(κατάταξη κατά κορυφή· 15′/1h/6h/24h = μεταβολή από την είσοδο)")
+    lines = []
+    for v in rows:
+        snap = v.get("snap") or {}
+
+        def s(k):
+            return f"{snap[k]['pct']:+.0f}%" if k in snap else "–"
+        status = "RUG" if v["rug"] else ("ανοιχτό" if v["status"] == "open" else f"{v['closed_pct']:+.0f}%")
+        f = v.get("feat") or {}
+        feat = (f"Top10 {_p(f.get('top10_pct'))} · Dev {_p(f.get('dev_pct'))} · "
+                f"LP {_p(f.get('lp_locked_pct'))} · 🔴{f.get('danger', 0)}")
+        lines.append(f"• <b>${esc(v['symbol'])}</b> MC {_money(v['entry_mc'])} · 15′ {s('15m')} · 1h {s('1h')} · "
+                     f"6h {s('6h')} · 24h {s('24h')} · κορυφή {v['peak_pct']:+.0f}% · {status}\n"
+                     f"   {esc(v['src'])} · {feat}")
+    out, chunk = [], [head]
+    for ln in lines:
+        if sum(len(c) for c in chunk) + len(ln) > 3500:
+            out.append("\n".join(chunk))
+            chunk = []
+        chunk.append(ln)
+    out.append("\n".join(chunk))
+    return out
 
 
 def _by_source(rows: list[dict], pos: float) -> str:
@@ -424,7 +512,8 @@ def _by_flag(rows: list[dict]) -> str:
 def _strategy_blocks(cfg: dict, store, since: float, pos: float, title: str) -> str:
     parts = [title]
     for st in _strategies(cfg):
-        rows = [v for v in book(store).values() if _strategy_of(v) == st["name"] and v["ts"] >= since]
+        rows = [v for v in book(store).values() if _strategy_of(v) == st["name"] and v["ts"] >= since
+                and v.get("lane") != "board"]
         label = f"Στρατηγική {st['name']} (+{st['tp']:.0f}/{st['sl']:.0f})"
         parts.append(_summary(f"📘 <b>{label}</b>", rows, pos) if rows else f"📘 <b>{label}</b>: καμία εγγραφή")
         if rows and st["name"] == strategy_names(cfg)[0]:

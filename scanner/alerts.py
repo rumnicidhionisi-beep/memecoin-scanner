@@ -160,3 +160,20 @@ def watch_alert(title: str, text: str, url: str = "") -> str:
         lines.append(f'<a href="{esc(url)}">Άνοιγμα</a>')
     lines.append("Ο scanner ψάχνει τώρα για νόμισμα με αυτό το όνομα και θα σου στείλει μόλις εμφανιστεί.")
     return "\n".join(lines)
+
+
+def board_alert(n: dict, rows: list[dict]) -> str:
+    """Νομίσματα γύρω από ένα αφήγημα που ΔΕΝ στέλνονται ως σήμα: μόνο για παρακολούθηση (χωρίς κουμπιά)."""
+    lines = [f"📋 <b>Νομίσματα γύρω από αφήγημα</b>: <b>{esc(', '.join(n.get('keywords', [])))}</b> "
+             f"· {esc(n.get('source', ''))}:{esc(n.get('author', ''))}"]
+    for m in rows:
+        f = m.get("feat") or {}
+
+        def _p(v):
+            return "?" if v is None else f"{v:.1f}%"
+        lines.append(f"• <b>${esc(m['symbol'])}</b> MC {_money(m['mc'])} · Ηλικία {_age(m['age_h'])} · "
+                     f"Liq {_money(m['liq'])} · B/S {m['buys_1h']}/{m['sells_1h']}\n"
+                     f"   Top10 {_p(f.get('top10_pct'))} · Dev {_p(f.get('dev_pct'))} · "
+                     f"LP {_p(f.get('lp_locked_pct'))} · 🔴{f.get('danger', 0)}")
+    lines.append("Παρακολουθούνται χωρίς κουμπιά. Η εξέλιξη θα βγει στη σύνοψη της ημέρας.")
+    return "\n".join(lines)

@@ -46,7 +46,7 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
              lane: str = "", copies: int = 0) -> dict | None:
     """Safety check + score + explanation + alert. Returns result or None if rejected."""
     s = cfg["secrets"]
-    if tracker.is_tracked(store, m["mint"]):  # ένα σήμα ανά νόμισμα: δεν ξαναστέλνουμε το ίδιο (ούτε rug)
+    if tracker.is_alert_tracked(store, m["mint"]):  # ένα σήμα ανά νόμισμα: δεν ξαναστέλνουμε το ίδιο (ούτε rug)
         return None
     if not store.should_alert(m["mint"], 100):  # alerted recently: don't spend API calls again
         return None
@@ -144,8 +144,8 @@ def collect_posts(cfg: dict, store, sources=("x", "tiktok", "news")) -> list[dic
     return fresh
 
 
-def find_tokens_for(n: dict, cfg: dict) -> tuple[list[tuple[dict, float]], int]:
-    """Coins matching a narrative. Returns (top 3 [(metrics, match)], number of copies found)."""
+def find_tokens_for(n: dict, cfg: dict, limit: int = 3) -> tuple[list[tuple[dict, float]], int]:
+    """Coins matching a narrative. Returns (top `limit` [(metrics, match)], number of copies found)."""
     found = {}
     if n.get("mints"):  # contract address written in the post itself
         for mint, p in dex.best_pair_per_token(dex.pairs_for_tokens(n["mints"])).items():
@@ -165,7 +165,27 @@ def find_tokens_for(n: dict, cfg: dict) -> tuple[list[tuple[dict, float]], int]:
     ok = [v for v in young.values() if not scoring.narrative_filter(v[0], mc)]
     # leader first: exact match, then volume
     ok.sort(key=lambda t: (t[1], t[0]["vol_1h"]), reverse=True)
-    return ok[:3], len(young)
+    return ok[:limit], len(young)
+
+
+def board_for(cfg: dict, store, tg, n: dict, coins: list, stats: dict | None = None) -> None:
+    """Τα υπόλοιπα νομίσματα γύρω από το ίδιο αφήγημα: ένα μήνυμα «πίνακας», χωρίς κουμπιά,
+    και παρακολούθηση για να μετράμε τι έγινε (15′, 1h, 6h, 24h, 10×)."""
+    new = [m for m, _ in coins if m.get("mint") and not tracker.is_tracked(store, m["mint"])]
+    if not new:
+        return
+    src = f"πίνακας {n.get('source', '')}:{n.get('author', '')}"
+    rows = []
+    for m in new:
+        rug = rugcheck.summary(m["mint"]) or {}
+        m["feat"] = {"top10_pct": rug.get("top10_pct"), "dev_pct": rug.get("dev_pct"),
+                     "lp_locked_pct": rug.get("lp_locked_pct"), "danger": len(rug.get("danger") or [])}
+        if tracker.track_board(cfg, store, m, src, n):
+            rows.append(m)
+    if rows:
+        tg.send(alerts.board_alert(n, rows))
+        if stats is not None:
+            stats["board"] = stats.get("board", 0) + len(rows)
 
 
 def narrative_agent(cfg: dict, store, tg, stats: dict, sources=("x", "tiktok", "news"),
@@ -195,12 +215,13 @@ def narrative_agent(cfg: dict, store, tg, stats: dict, sources=("x", "tiktok", "
         older = sorted([n for n in active if n.get("pid") not in new_ids and n not in fresh],
                        key=lambda n: n["weight"], reverse=True)[:5]
     for n in new_narr + fresh[:15] + older:
-        tokens, copies = find_tokens_for(n, cfg)
+        tokens, copies = find_tokens_for(n, cfg, limit=8)
         if tokens:
             log.info("Narrative @%s %s -> %s", n.get("author"), n["keywords"], [t[0]["symbol"] for t in tokens])
-        if tokens:  # only the LEADER (exact name + most volume) -> no spam from copies
+        if tokens:  # only the LEADER (exact name + most volume) -> alert; the other copies -> πίνακας
             m, match = tokens[0]
             evaluate(m, cfg, store, tg, n, match, stats, lane="narrative", copies=copies)
+            board_for(cfg, store, tg, n, tokens[1:], stats)
         # "narrative only" alerts need Claude's judgement, otherwise every Musk tweet would alert
         if n.get("pid") in new_ids and not tokens and n.get("judged") \
                 and cfg.get("alerts", {}).get("narrative_only_alerts") \
