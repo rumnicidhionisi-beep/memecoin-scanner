@@ -193,7 +193,8 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
         checks_all.append(f"📊 Vol 1h ${m.get('vol_1h', 0):,.0f} · αγορές/πωλήσεις "
                           f"{m.get('buys_1h', 0)}/{m.get('sells_1h', 0)}")
     total = max(0, min(100, safety + market + speed + narr))
-    holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "insiders_pct", "insiders_count", "top_holders")} if rug else {}
+    holders = {k: rug.get(k) for k in ("top10_pct", "dev_pct", "lp_locked_pct", "insiders_pct", "insiders_count",
+                                    "top_holders")} if rug else {}
     return {"score": total, "rejected": rejected, "reasons": reasons, "flags": flags, "holders": holders,
             "rug_warn": warn, "rug_checks": checks_all,
             "social": social or {},
