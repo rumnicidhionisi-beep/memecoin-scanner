@@ -81,12 +81,17 @@ tiktok:
   min_views: 20000
   max_age_hours: 24
 
+# --- Πρόσωπα που δεν παρακολουθούμε (έχασαν χρήματα στο tracker) ---
+# ούτε τα posts τους, ούτε απαντήσεις/quotes/retweets σε αυτά, ούτε ειδήσεις/posts που αναφέρουν τα ονόματα
+exclude:
+  authors: [elonmusk, saylor, inversebrah]
+  names: [musk, saylor, inversebrah]
+
 # --- Ειδήσεις (RSS, δωρεάν) -----------------------------------
 news:
   enabled: true
   feeds:
     - https://news.google.com/rss/search?q=memecoin+when:1d&hl=en-US&gl=US&ceid=US:en
-    - https://news.google.com/rss/search?q=%22Elon+Musk%22+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://news.google.com/rss/search?q=Trump+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://cointelegraph.com/rss
     - https://decrypt.co/feed
