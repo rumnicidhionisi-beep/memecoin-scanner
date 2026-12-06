@@ -83,15 +83,13 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     ac = cfg.get("alerts", {})
     if res["score"] < ac.get("min_score", 55) or not store.should_alert(m["mint"], res["score"]):
         return res
-    # γρήγορο νόμισμα χωρίς κανένα αφήγημα ή tweet από 5K+ λογαριασμό: δεν στέλνουμε ζωντανά (έρχεται στη σύνοψη)
-    quiet = (lane in ("early", "survivors") and narrative is None
-             and not ac.get("live_fast_without_narrative", False)
-             and not (res.get("social") or {}).get("quality_authors"))
+    # νόμισμα χωρίς κανένα αφήγημα (γρήγορο, trending ή όποιο άλλο): δεν στέλνουμε ζωντανά, μόνο στη σύνοψη
+    quiet = narrative is None and not ac.get("live_fast_without_narrative", False)
     if quiet:
         store.mark_alerted(m["mint"], res["score"])
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": "χωρίς αφήγημα — μόνο σύνοψη"})
-        log.info("  ~ %s quiet (fast lane, no narrative, no 5K+ X mentions)", m["symbol"])
+        log.info("  ~ %s quiet (no narrative, lane %s)", m["symbol"], lane)
         return res
     ex = explain.explain(m, res, narrative, mentions, copies,
                          s["anthropic_key"] if ac.get("explain", True) else "", s["anthropic_model"])
