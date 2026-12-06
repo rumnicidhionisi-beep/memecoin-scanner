@@ -22,6 +22,13 @@ def _strings(obj, out: set, depth=0):
             _strings(v, out, depth + 1)
 
 
+def _pct(v) -> float | None:
+    try:
+        return round(float(v), 1) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _from_report(data: dict) -> dict:
     risks = data.get("risks") or []
     names = [str(r.get("name", "")) for r in risks if isinstance(r, dict)]
@@ -46,6 +53,19 @@ def _from_report(data: dict) -> dict:
             dev_pct = (float(cb) / float(supply) * 100) if float(cb) > ui_supply else (float(cb) / ui_supply * 100)
         except (TypeError, ValueError, ZeroDivisionError):
             dev_pct = None
+    creator = str(data.get("creator") or "")
+    if dev_pct is None and creator:  # χωρίς creatorBalance: ο dev είναι ο creator μέσα στους top holders
+        for h in holders:
+            if creator in (str(h.get("address") or ""), str(h.get("owner") or "")):
+                dev_pct = float(h.get("pct") or 0)
+                break
+    lp_locked = data.get("lpLockedPct")
+    if lp_locked is None:
+        for mk in data.get("markets") or []:
+            lp = (mk.get("lp") or {}) if isinstance(mk, dict) else {}
+            if lp.get("lpLockedPct") is not None:
+                lp_locked = lp.get("lpLockedPct")
+                break
     checks = [{"name": str(r.get("name", "")), "value": str(r.get("value", "") or ""),
                "level": str(r.get("level", "")).lower()} for r in risks if isinstance(r, dict)]
     top_holders = [{"addr": str(h.get("address") or h.get("owner") or ""), "pct": float(h.get("pct") or 0),
@@ -60,6 +80,7 @@ def _from_report(data: dict) -> dict:
         "freeze_authority": bool(data.get("freezeAuthority")),
         "top10_pct": round(top10, 1) if top10 is not None else None,
         "dev_pct": round(dev_pct, 2) if dev_pct is not None else None,
+        "lp_locked_pct": _pct(lp_locked),
         "insiders_pct": round(sum(float(h.get("pct") or 0) for h in insiders), 1),
         "insiders_count": len(insiders),
         "insider_networks": data.get("graphInsidersDetected"),
@@ -87,7 +108,7 @@ def _from_summary(data: dict) -> dict:
         "score": data.get("score_normalised", data.get("score")),
         "risks": names, "danger": danger, "checks": checks,
         "mint_authority": "mint authority" in low, "freeze_authority": "freeze authority" in low,
-        "top10_pct": top10, "dev_pct": None, "insiders_pct": None, "insiders_count": None,
+        "top10_pct": top10, "dev_pct": None, "lp_locked_pct": None, "insiders_pct": None, "insiders_count": None,
         "insider_networks": None, "rugged": bool(data.get("rugged")), "full": False,
     }
 

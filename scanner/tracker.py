@@ -357,7 +357,7 @@ def _by_source(rows: list[dict], pos: float) -> str:
     groups: dict[str, list[dict]] = {}
     for v in rows:
         if v["status"] != "open":
-            groups.setdefault(v.get("src") or "άγνωστη", []).append(v)
+            groups.setdefault(v.get("src") or "χωρίς πηγή (παλιά σήματα)", []).append(v)
     if not groups:
         return ""
     stats = []
@@ -372,8 +372,9 @@ def _by_source(rows: list[dict], pos: float) -> str:
     if len(stats) > 10:
         title = f"<b>Ανά πηγή</b> ({len(stats)} πηγές · 5 καλύτερες και 5 χειρότερες)"
     lines = [title]
+    rugs = {src: sum(1 for v in vs if v.get("rug")) for src, vs in groups.items()}
     for pl, src, n, won in shown:
-        lines.append(f"• {esc(src)}: {won}/{n} κερδοφόρα · P/L {pl:+.1f}$")
+        lines.append(f"• {esc(src)}: {won}/{n} κερδοφόρα · rugs {rugs[src]} · P/L {pl:+.1f}$")
     return "\n".join(lines)
 
 

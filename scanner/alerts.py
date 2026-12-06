@@ -54,12 +54,13 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
                      f"{so['quality_authors']} με 5K+ followers"
                      f"{' · π.χ. ' + esc(', '.join(so['top'][:2])) if so.get('top') else ''}")
     h = res.get("holders") or {}
-    if h.get("top10_pct") is not None or h.get("dev_pct") is not None:
+    if h.get("top10_pct") is not None or h.get("dev_pct") is not None or h.get("lp_locked_pct") is not None:
         def _p(v):
             return "?" if v is None else f"{v:.1f}%"
         lines.append(f"👥 <b>Holders:</b> Top10 {_p(h.get('top10_pct'))} · Dev {_p(h.get('dev_pct'))} · "
                      f"Insiders {_p(h.get('insiders_pct'))}"
-                     f"{' (' + str(h.get('insiders_count')) + ')' if h.get('insiders_count') else ''}")
+                     f"{' (' + str(h.get('insiders_count')) + ')' if h.get('insiders_count') else ''}"
+                     f" · LP κλειδωμένο {_p(h.get('lp_locked_pct'))}")
         for th in (h.get("top_holders") or [])[:5]:
             a = th.get("addr", "")
             short = f"{a[:4]}…{a[-4:]}" if len(a) > 10 else a or "?"
