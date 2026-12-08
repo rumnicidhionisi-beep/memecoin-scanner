@@ -151,7 +151,7 @@ safety:
   reject_if_mint_authority: true
   reject_if_freeze_authority: true
   max_top10_pct: 25            # τα δικά σου όρια από το Padre
-  reject_top10_pct: 25         # πάνω από αυτό δεν στέλνεται καθόλου (πριν: μόνο προειδοποίηση)
+  reject_top10_pct: 35         # πάνω από αυτό δεν στέλνεται καθόλου (πριν: 25)
   max_dev_pct: 5
   max_insiders_pct: 20
   reject_insiders_pct: 40      # πάνω από αυτό = απόρριψη
