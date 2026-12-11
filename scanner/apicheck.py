@@ -115,6 +115,18 @@ def check_metadata(mint: str):
     return [_line(ok, "Solana RPC (περιγραφή on-chain)", det)]
 
 
+def check_solanatracker(key: str):
+    if not key:
+        return [_line(False, "Solana Tracker (bundles/snipers)", "λείπει SOLANATRACKER_API_KEY")]
+    code, r, dt = _get(f"https://data.solanatracker.io/tokens/{BONK}", headers={"x-api-key": key})
+    det = f"HTTP {code}"
+    if code == 200:
+        from .sources import solanatracker
+        p = solanatracker.parse(r.json())
+        det += f" · snipers {p['snipers'].get('pct')} · bundlers {p['bundlers'].get('pct')}"
+    return [_line(code == 200, "Solana Tracker (bundles/snipers)", det)]
+
+
 def check_rugcheck(mint: str):
     code, r, dt = _get(f"https://api.rugcheck.xyz/v1/tokens/{mint}/report/summary")
     return [_line(code == 200, "RugCheck", f"HTTP {code} · {dt:.1f}s")]
@@ -238,6 +250,7 @@ def run(cfg) -> list[tuple]:
     checks = []
     for fn in (lambda: check_telegram(s["telegram_token"]), check_dexscreener, check_gecko,
                lambda: check_rugcheck(sample), lambda: check_metadata(sample), lambda: check_jupiter(BONK),
+               lambda: check_solanatracker(s.get("solanatracker_key", "")),
                lambda: check_pumpfun_api(sample),
                lambda: check_twitter(s["twitterapi_key"]),
                lambda: check_anthropic(s["anthropic_key"], s["anthropic_model"]),
