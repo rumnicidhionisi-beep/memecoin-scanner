@@ -211,3 +211,15 @@ def test_metadata_parsing():
     raw = bytes([4]) + bytes(64) + struct.pack("<I", 4) + b"Test" + struct.pack("<I", 3) + b"TST" \
         + struct.pack("<I", 12) + b"https://x/y\x00"
     assert meta.parse_metadata(raw) == {"name": "Test", "symbol": "TST", "uri": "https://x/y"}
+
+
+def test_solanatracker_parse_and_reject(cfg):
+    from scanner.sources import solanatracker
+    r = solanatracker.parse({"risk": {"snipers": {"count": 9, "totalPercentage": 31.2},
+                                      "bundlers": {"count": 2, "totalPercentage": 4},
+                                      "dev": {"percentage": 1.5}, "top10": 22}})
+    assert r["snipers"]["pct"] == 31.2 and r["dev_pct"] == 1.5
+    assert "snipers" in agents.st_risk_reject(r, cfg)
+    r["snipers"]["pct"] = 5
+    assert agents.st_risk_reject(r, cfg) is None
+    assert solanatracker.risk("", "M") == {}  # χωρίς κλειδί: καμία κλήση

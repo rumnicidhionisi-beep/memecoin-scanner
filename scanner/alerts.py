@@ -56,6 +56,13 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         lines.append(f"🔎 <b>Γιατί σου το στέλνω:</b> {esc(res['story'])}")
     if m.get("description"):
         lines.append(f"📝 <b>Περιγραφή (από το ίδιο):</b> <i>{esc(m['description'][:300])}</i>")
+    st = m.get("st") or {}
+    if st:
+        def _q(d):
+            return "?" if not d or d.get("pct") is None else f"{d['pct']:.1f}%"
+        dev = "?" if st.get("dev_pct") is None else f"{st['dev_pct']:.1f}%"
+        lines.append(f"🧩 <b>Solana Tracker:</b> Bundlers {_q(st.get('bundlers'))} · Snipers {_q(st.get('snipers'))} · "
+                     f"Insiders {_q(st.get('insiders'))} · Dev {dev}")
     j = m.get("jup") or {}
     if j.get("organic") is not None or j.get("holders"):
         hc = j.get("holder_change_1h")

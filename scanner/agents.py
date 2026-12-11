@@ -11,7 +11,7 @@ import logging
 import time
 
 from . import alerts, explain, legit, narratives as nar, scoring, tracker, wallets
-from .sources import dexscreener as dex, jupiter, meta, news, rugcheck, tiktok, x_twitter, x_watch
+from .sources import dexscreener as dex, jupiter, meta, solanatracker, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
 
@@ -54,6 +54,21 @@ def focus_skip(m: dict, store, cfg: dict) -> str | None:
     wait = float(fc.get("min_minutes_after_migration", 5)) * 60
     if mig_ts and time.time() - mig_ts < wait:
         return "μόλις έκανε migration (BOOST αγορές πρώτων λεπτών)"
+    return None
+
+
+def st_risk_reject(r: dict, cfg: dict) -> str | None:
+    """Όρια από την έρευνα (Δεκ 2026): bundlers/snipers/insiders ≤ 20–25%, dev ≤ 5%. Πάνω από αυτά = δεν στέλνεται."""
+    sc = cfg.get("safety", {})
+    if r.get("rugged"):
+        return "rugged"
+    for name, lim in (("bundlers", sc.get("reject_bundlers_pct", 25)), ("snipers", sc.get("reject_snipers_pct", 25)),
+                      ("insiders", sc.get("reject_insiders_pct", 40))):
+        pct = (r.get(name) or {}).get("pct")
+        if pct is not None and pct > float(lim):
+            return f"{name} {pct:.0f}% > {lim}%"
+    if r.get("dev_pct") is not None and r["dev_pct"] > float(sc.get("reject_dev_pct", 10)):
+        return f"dev {r['dev_pct']:.0f}%"
     return None
 
 
@@ -131,6 +146,14 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
         log.info("  ~ %s: %s (lane %s)", m["symbol"], story_src, lane)
         return res
     res["story"] = story_src
+    st_risk = solanatracker.risk(s.get("solanatracker_key", ""), m["mint"])  # bundles/snipers/insiders (λίγες κλήσεις)
+    if st_risk:
+        m["st"] = st_risk
+        bad = st_risk_reject(st_risk, cfg)
+        if bad:
+            log.info("  ✗ %s: %s (Solana Tracker)", m["symbol"], bad)
+            store.mark_alerted(m["mint"], 0)
+            return None
     if not m.get("description"):
         m.update(meta.describe(m["mint"]))
     ex = explain.explain(m, res, narrative, mentions, copies,

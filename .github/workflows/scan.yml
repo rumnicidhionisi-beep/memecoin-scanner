@@ -32,6 +32,7 @@ jobs:
       APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PUMPPORTAL_API_KEY: ${{ secrets.PUMPPORTAL_API_KEY }}
+      SOLANATRACKER_API_KEY: ${{ secrets.SOLANATRACKER_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 

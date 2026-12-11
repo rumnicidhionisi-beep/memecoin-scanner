@@ -179,6 +179,9 @@ safety:
   max_dev_pct: 5
   max_insiders_pct: 20
   reject_insiders_pct: 40      # πάνω από αυτό = απόρριψη
+  reject_bundlers_pct: 25      # Solana Tracker (αν υπάρχει κλειδί): bundles πάνω από αυτό = δεν στέλνεται
+  reject_snipers_pct: 25
+  reject_dev_pct: 10
   check_x_account_age: true    # λογαριασμός X ίδιας ηλικίας με το token = σημάδι rug
   min_x_account_age_days: 7
 
