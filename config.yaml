@@ -123,6 +123,8 @@ focus:
   min_minutes_after_migration: 5   # το pump.fun BOOST αγοράζει αυτόματα τα πρώτα 5' μετά το migration: περιμένουμε
   kol_min_quality_accounts: 3   # τουλάχιστον τόσοι λογαριασμοί με 5K+ followers να το αναφέρουν
   kol_min_authors: 5            # και τουλάχιστον τόσοι διαφορετικοί λογαριασμοί συνολικά
+  jupiter: true                 # Jupiter: organic score (αληθινοί vs bots), κάτοχοι, «ύποπτο» — δωρεάν
+  min_organic_score: 20         # κάτω από αυτό = κυρίως bots → δεν στέλνεται
 
 # --- Πορτοφόλια σε παρακολούθηση ------------------------------
 # Πρόσθεσε: - {address: "ΔΙΕΥΘΥΝΣΗ", name: "όνομα"}. Χρειάζεται PUMPPORTAL_API_KEY (οι trade

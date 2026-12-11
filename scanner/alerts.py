@@ -56,6 +56,13 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         lines.append(f"🔎 <b>Γιατί σου το στέλνω:</b> {esc(res['story'])}")
     if m.get("description"):
         lines.append(f"📝 <b>Περιγραφή (από το ίδιο):</b> <i>{esc(m['description'][:300])}</i>")
+    j = m.get("jup") or {}
+    if j.get("organic") is not None or j.get("holders"):
+        hc = j.get("holder_change_1h")
+        lines.append(f"🤖 <b>Organic (Jupiter):</b> {float(j.get('organic') or 0):.0f}/100"
+                     f"{' (' + esc(j['organic_label']) + ')' if j.get('organic_label') else ''}"
+                     f" · κάτοχοι {int(j.get('holders') or 0):,}"
+                     f"{f' ({hc:+,.0f} σε 1h)' if isinstance(hc, (int, float)) else ''}")
     if m.get("wallets"):
         lines.append(f"👛 <b>Αγόρασαν:</b> {esc(', '.join(m['wallets'][:5]))}")
     site = m.get("website") or ""

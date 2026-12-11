@@ -82,8 +82,30 @@ def check_pumpfun_api(mint: str):
                 det += f" · περιγραφή: {'ναι' if d.get('description') else 'κενή'}"
             except ValueError:
                 det += " · όχι JSON"
-        out.append(_line(ok, "pump.fun API (περιγραφή) " + url.split("//")[1].split("/")[0], det))
+        out.append(_line(ok, "pump.fun API (εφεδρεία) " + url.split("//")[1].split("/")[0], det))
     return out
+
+
+def check_jupiter(mint: str):
+    code, r, dt = _get("https://api.jup.ag/tokens/v2/search", params={"query": mint})
+    det = f"HTTP {code}"
+    ok = code == 200
+    if ok:
+        d = r.json()
+        t = d[0] if isinstance(d, list) and d else {}
+        det += f" · organic {t.get('organicScore')} · κάτοχοι {t.get('holderCount')}"
+    return [_line(ok, "Jupiter (organic score / κάτοχοι)", det)]
+
+
+def check_metadata(mint: str):
+    from .sources import meta
+    md = meta.onchain_metadata(mint)
+    ok = bool(md.get("uri"))
+    det = f"uri {'βρέθηκε' if ok else 'δεν βρέθηκε'}"
+    if ok:
+        j = meta._ipfs(md["uri"])
+        det += f" · περιγραφή: {'ναι' if j.get('description') else 'όχι'}"
+    return [_line(ok, "Solana RPC (περιγραφή on-chain)", det)]
 
 
 def check_rugcheck(mint: str):
@@ -137,7 +159,7 @@ def check_apify(token: str):
         lim = (d.get("limits") or {}).get("maxMonthlyUsageUsd")
         if cur is not None and lim:
             det += f" · χρήση μήνα ${cur:.2f} από ${lim:.2f}"
-            ok = cur < lim
+            ok = cur < lim - 0.01
             if not ok:
                 det += " · ΤΕΛΕΙΩΣΑΝ τα credits"
     return [_line(ok, "Apify (TikTok)", det)]
@@ -208,7 +230,8 @@ def run(cfg) -> list[tuple]:
         "Fb4gLiTrb82ZjuyzjrsjqGjQ7Ly5EdG2rfcYVQwMKWPe"
     checks = []
     for fn in (lambda: check_telegram(s["telegram_token"]), check_dexscreener, check_gecko,
-               lambda: check_rugcheck(sample), lambda: check_pumpfun_api(sample),
+               lambda: check_rugcheck(sample), lambda: check_metadata(sample), lambda: check_jupiter(sample),
+               lambda: check_pumpfun_api(sample),
                lambda: check_twitter(s["twitterapi_key"]),
                lambda: check_anthropic(s["anthropic_key"], s["anthropic_model"]),
                lambda: check_apify(s["apify_token"]), lambda: check_news(cfg),

@@ -11,9 +11,10 @@ def no_boost_lookup(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_network_trending(monkeypatch):
     """Tests never call GeckoTerminal / pump.fun."""
-    from scanner.sources import dexscreener, meta
+    from scanner.sources import dexscreener, jupiter, meta
     monkeypatch.setattr(dexscreener, "gecko_trending_tokens", lambda *a, **k: [])
     monkeypatch.setattr(meta, "describe", lambda mint: {"description": "", "website": "", "x": ""})
+    monkeypatch.setattr(jupiter, "info", lambda mint: {})
 
 
 def legacy(cfg: dict) -> dict:
