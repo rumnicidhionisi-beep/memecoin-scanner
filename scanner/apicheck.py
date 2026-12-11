@@ -97,8 +97,15 @@ def check_jupiter(mint: str):
     return [_line(ok, "Jupiter (organic score / κάτοχοι)", det)]
 
 
+BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"  # γνωστό token με metadata
+
+
 def check_metadata(mint: str):
     from .sources import meta
+    mint = BONK
+    code, r = _post(meta.RPC, {"jsonrpc": "2.0", "id": 1, "method": "getHealth"}, timeout=10)
+    if code != 200:
+        return [_line(False, "Solana RPC (περιγραφή on-chain)", f"getHealth HTTP {code}")]
     md = meta.onchain_metadata(mint)
     ok = bool(md.get("uri"))
     det = f"uri {'βρέθηκε' if ok else 'δεν βρέθηκε'}"
@@ -230,7 +237,7 @@ def run(cfg) -> list[tuple]:
         "Fb4gLiTrb82ZjuyzjrsjqGjQ7Ly5EdG2rfcYVQwMKWPe"
     checks = []
     for fn in (lambda: check_telegram(s["telegram_token"]), check_dexscreener, check_gecko,
-               lambda: check_rugcheck(sample), lambda: check_metadata(sample), lambda: check_jupiter(sample),
+               lambda: check_rugcheck(sample), lambda: check_metadata(sample), lambda: check_jupiter(BONK),
                lambda: check_pumpfun_api(sample),
                lambda: check_twitter(s["twitterapi_key"]),
                lambda: check_anthropic(s["anthropic_key"], s["anthropic_model"]),
