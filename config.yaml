@@ -92,7 +92,7 @@ news:
     - https://news.google.com/rss/search?q=%22Elon+Musk%22+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://news.google.com/rss/search?q=Trump+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://cointelegraph.com/rss
-    - https://decrypt.co/feed
+    # decrypt.co: αφαιρέθηκε (timeout σε κάθε κύκλο, καθυστερούσε τον scanner)
     - https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml   # CoinDesk: επιβεβαιωμένα ειδησεογραφικά άρθρα
     - https://www.theblock.co/rss.xml                                   # The Block: ειδήσεις αγοράς/κρυπτο
     # Διάσημοι + crypto μέσω ειδήσεων (δωρεάν, δεν εξαρτάται από handles)
@@ -117,7 +117,7 @@ social:
 # ΚΑΙ έχει ιστορία: είδηση/διάσημος, ή ποιοτικοί λογαριασμοί στο X (KOLs), ή αγορά πορτοφολιού της λίστας.
 # Η απόφαση αγοράς είναι πάντα δική σου (κουμπιά).
 focus:
-  min_market_cap: 50000
+  min_market_cap: 70000        # το migration γίνεται ~$60–80K: από $70K = έχει ήδη ανέβει λίγο μετά το migration
   require_migrated: true
   require_story: true
   min_minutes_after_migration: 5   # το pump.fun BOOST αγοράζει αυτόματα τα πρώτα 5' μετά το migration: περιμένουμε
@@ -139,7 +139,7 @@ matching:
   narrative_ttl_hours: 24      # πόσο μένει «ζωντανό» ένα αφήγημα
   watch_minutes: 90            # φρέσκα αφηγήματα: ψάχνουμε token σε ΚΑΘΕ κύκλο
   max_token_age_hours: 48
-  min_market_cap: 50000        # νόμισμα πάνω σε είδηση: μόνο από $50K και πάνω
+  min_market_cap: 70000        # νόμισμα πάνω σε είδηση: μόνο από $70K και πάνω
   min_liquidity_usd: 4000
   min_volume_1h_usd: 2000
 
@@ -152,7 +152,7 @@ onchain:
   early:
     enabled: true
     max_age_hours: 1
-    min_market_cap: 50000
+    min_market_cap: 70000
     min_liquidity_usd: 8000
     min_volume_1h_usd: 15000
     min_avg_trade_usd: 15      # όγκος 1h / συναλλαγές 1h -> κόβει micro-bots
@@ -161,7 +161,7 @@ onchain:
     enabled: true
     min_age_hours: 1
     max_age_hours: 48
-    min_market_cap: 50000
+    min_market_cap: 70000
     min_liquidity_usd: 15000
     min_volume_1h_usd: 20000
     min_avg_trade_usd: 15
