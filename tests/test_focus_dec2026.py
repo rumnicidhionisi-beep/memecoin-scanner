@@ -191,3 +191,23 @@ def test_daily_coin_report_shows_source_strategy_and_result(cfg, store):
     text = tracker._coins_block(cfg, store, time.time() - 3600, 10, "🪙 Νομίσματα ημέρας")
     assert "Πηγή: news:x" in text and "Musk" in text and "μπήκες με A" in text and "κέρδος" in text
     assert "A +26%" in text
+
+
+def test_jupiter_bots_and_suspicious_are_not_sent(cfg, store, monkeypatch):
+    _stub(monkeypatch, social={"quality_authors": 4, "authors": 9})
+    tg = FakeTG()
+    monkeypatch.setattr(agents.jupiter, "info", lambda mint: {"organic": 5, "holders": 300})
+    agents.evaluate(coin(), cfg, store, tg, None, 0.0, None, lane="trending")
+    assert tg.sent == [] and MINT in store.data["no_story"]
+    store.data["no_story"].clear()
+    monkeypatch.setattr(agents.jupiter, "info", lambda mint: {"sus": True})
+    agents.evaluate(coin(), cfg, store, tg, None, 0.0, None, lane="trending")
+    assert tg.sent == [] and store.data["alerted"][MINT]["score"] == 0
+
+
+def test_metadata_parsing():
+    import struct
+    from scanner.sources import meta
+    raw = bytes([4]) + bytes(64) + struct.pack("<I", 4) + b"Test" + struct.pack("<I", 3) + b"TST" \
+        + struct.pack("<I", 12) + b"https://x/y\x00"
+    assert meta.parse_metadata(raw) == {"name": "Test", "symbol": "TST", "uri": "https://x/y"}

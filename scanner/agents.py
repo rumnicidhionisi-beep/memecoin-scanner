@@ -11,7 +11,7 @@ import logging
 import time
 
 from . import alerts, explain, legit, narratives as nar, scoring, tracker, wallets
-from .sources import dexscreener as dex, meta, news, rugcheck, tiktok, x_twitter, x_watch
+from .sources import dexscreener as dex, jupiter, meta, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
 
@@ -108,6 +108,19 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
     ac = cfg.get("alerts", {})
     if res["score"] < ac.get("min_score", 55) or not store.should_alert(m["mint"], res["score"]):
         return res
+    fc = cfg.get("focus") or {}
+    if fc.get("jupiter", True):  # organic score / holders / ύποπτο (δωρεάν, Jupiter)
+        m["jup"] = jupiter.info(m["mint"])
+        j = m["jup"]
+        if j.get("sus"):
+            log.info("  ✗ %s: το Jupiter το σημαδεύει ύποπτο", m["symbol"])
+            store.mark_alerted(m["mint"], 0)
+            return None
+        min_org = float(fc.get("min_organic_score", 20))
+        if j.get("organic") is not None and float(j["organic"]) < min_org:
+            waiting[m["mint"]] = time.time()  # κυρίως bots: ξαναδοκιμάζουμε σε 20'
+            log.info("  ~ %s: organic score %.0f < %.0f (bots)", m["symbol"], float(j["organic"]), min_org)
+            return res
     ok, story_src = legit.story(narrative, res.get("social"), m.get("wallets"), store, cfg)
     if not ok and (cfg.get("focus") or {}).get("require_story", True):
         waiting[m["mint"]] = time.time()
