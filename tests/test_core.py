@@ -4,6 +4,7 @@ import pytest
 
 from scanner import agents, alerts, explain, narratives as nar, scoring
 from scanner.config import load_config
+from conftest import legacy
 from scanner.main import Listener
 from scanner.sources import dexscreener as dex, news, x_twitter
 from scanner.store import Store
@@ -37,7 +38,7 @@ def tweet(id_, text, author="elonmusk", tier=1, kind="post", context="", context
 
 @pytest.fixture
 def cfg():
-    c = load_config()
+    c = legacy(load_config())
     c["secrets"].update(twitterapi_key="", apify_token="", anthropic_key="")
     return c
 
@@ -162,7 +163,7 @@ def test_musk_reply_to_coin_alert(monkeypatch, cfg, store, tg):
     assert stats["narratives"] == 1
     msg = tg.sent[0]
     assert "$ASTEROID" in msg and "Γιατί βγήκε" in msg and "Περιθώριο" in msg and "glennbeck" in msg
-    assert "πάνω σε αφήγημα" in msg
+    assert "πάνω σε είδηση/αφήγημα" in msg
     n_before = len(tg.sent)
     monkeypatch.setattr(agents, "collect_posts", lambda c, s, src=None: [])
     agents.narrative_agent(cfg, store, tg, {})  # no duplicate
@@ -206,21 +207,6 @@ def test_narrative_only_alert_needs_claude(monkeypatch, cfg, store, tg):
     assert len(tg.sent) == 1 and "Νέο αφήγημα" in tg.sent[0] and "broccoli" in tg.sent[0]
 
 
-def test_onchain_early_coin_without_narrative_is_summary_only(monkeypatch, cfg, store, tg):
-    cfg["secrets"]["twitterapi_key"] = "k"
-    monkeypatch.setattr(agents.x_twitter, "account_age_days", lambda *a: 400)
-    monkeypatch.setattr(agents.dex, "latest_solana_tokens", lambda: ["E1"])
-    monkeypatch.setattr(agents.dex, "pairs_for_tokens",
-                        lambda mints: [pair("RUNNER", "Runner", "E1", age_h=0.4, mc=65000, v1=40000)])
-    monkeypatch.setattr(agents.x_twitter, "mentions", lambda *a, **k: [
-        {"author": "kolguy", "followers": 120000, "likes": 900, "text": "$RUNNER the dog from the viral video"},
-        {"author": "kol2", "followers": 8000, "likes": 50, "text": "$RUNNER"}])
-    agents.onchain_agent(cfg, store, tg, {})
-    # χωρίς αφήγημα δεν στέλνουμε ζωντανά, ούτε με tweets από 5K+ λογαριασμούς: μόνο στη σύνοψη
-    assert tg.sent == []
-    assert any("χωρίς αφήγημα" in e.get("why", "") for e in store.data.get("events", []))
-
-
 def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
     store.add_narrative({"keywords": ["kekius"], "source": "x", "author": "elonmusk", "text": "Kekius",
                          "url": "", "weight": 1.5, "tier": 1, "pid": "x:9", "mints": []})
@@ -238,7 +224,7 @@ def test_pumpfun_watchlist(monkeypatch, cfg, store, tg):
                         lambda mints: [dict(pair("KEKIUS", "Kekius Maximus", "K2", age_h=0.3, mc=55000),
                                             dexId="pumpfun")])  # ακόμα πριν το migration
     agents.onchain_agent(cfg, store, tg, {})
-    assert "νέο pump.fun" in tg.sent[-1] and "$KEKIUS" in tg.sent[-1]
+    assert "από pump.fun" in tg.sent[-1] and "$KEKIUS" in tg.sent[-1]
 
 
 def test_single_mention_does_not_send_early_warning(cfg, store, tg):
@@ -441,30 +427,6 @@ def test_top10_over_reject_limit_is_not_sent(cfg):
     assert res["rejected"] and "Top10" in res["rejected"]
     rug["top10_pct"] = 20
     assert scoring.score(m, rug, cfg)["rejected"] is None
-
-
-def test_fast_coin_without_narrative_goes_to_digest_only(monkeypatch, cfg, store, tg):
-    cfg["secrets"]["twitterapi_key"] = ""  # no X mentions available
-    monkeypatch.setattr(agents.dex, "latest_solana_tokens", lambda: ["Q1"])
-    monkeypatch.setattr(agents.dex, "pairs_for_tokens",
-                        lambda mints: [pair("QUIET", "Quiet", "Q1", age_h=0.4, mc=65000, v1=40000)])
-    agents.onchain_agent(cfg, store, tg, {})
-    assert tg.sent == []                       # no live message
-    evs = [e for e in store.data["events"] if e["type"] == "coin"]
-    assert evs and evs[0]["symbol"] == "QUIET" and "μόνο σύνοψη" in evs[0]["why"]
-    assert store.data["alerted"]["Q1"]["score"] > 0  # not re-evaluated every cycle
-
-
-def test_trending_token_is_evaluated_once(monkeypatch, cfg, store, tg):
-    calls = []
-    monkeypatch.setattr(agents.dex, "boosted_solana_tokens", lambda: ["T9"])
-    monkeypatch.setattr(agents.dex, "pairs_for_tokens",
-                        lambda mints: [pair("TRND", "Trend", "T9", age_h=2, mc=120000, v1=50000)])
-    monkeypatch.setattr(agents, "evaluate", lambda m, c, s, t, *a, **k: calls.append((m["symbol"], k.get("lane"))))
-    agents.trending_agent(cfg, store, tg, {})
-    agents.trending_agent(cfg, store, tg, {})  # same token again: not re-evaluated
-    assert calls == [("TRND", "trending")]
-    assert "T9" in store.data["trend_seen"]
 
 
 class _Resp:

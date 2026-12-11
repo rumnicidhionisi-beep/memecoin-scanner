@@ -92,9 +92,9 @@ class Store:
         self.data["narratives"] = [n for n in self.data["narratives"] if now - n["ts"] < 3 * 86400]
         self.data["events"] = [e for e in self.data["events"] if now - e["ts"] < 86400][-300:]
         self.data["watch"] = {m: v for m, v in self.data["watch"].items() if now - v["ts"] < 86400}
-        self.data["tracked"] = {m: v for m, v in self.data.get("tracked", {}).items() if now - v["ts"] < 8 * 86400}
+        self.data["tracked"] = {m: v for m, v in self.data.get("tracked", {}).items() if now - v["ts"] < 35 * 86400}  # 35 μέρες: για τη μηνιαία σύνοψη
         self.data["pre_alerted"] = {m: t for m, t in self.data.get("pre_alerted", {}).items() if now - t < 3 * 86400}
-        self.data["decisions"] = {m: d for m, d in self.data.get("decisions", {}).items() if now - d.get("ts", 0) < 8 * 86400}
+        self.data["decisions"] = {m: d for m, d in self.data.get("decisions", {}).items() if now - d.get("ts", 0) < 35 * 86400}
 
     def save(self) -> None:
         self.prune()
