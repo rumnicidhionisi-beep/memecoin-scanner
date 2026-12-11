@@ -1,0 +1,37 @@
+name: Έλεγχος API
+
+# Ελέγχει όλα τα API (X, Claude, Apify, DexScreener, GeckoTerminal, RugCheck, pump.fun, PumpPortal,
+# ειδήσεις, Telegram) και στέλνει αναφορά στο Telegram. Κουμπί «Run workflow» ή κάθε Δευτέρα πρωί.
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "41 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TWITTERAPI_IO_KEY: ${{ secrets.TWITTERAPI_IO_KEY }}
+      APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PUMPPORTAL_API_KEY: ${{ secrets.PUMPPORTAL_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: scanner-state-${{ github.run_id }}
+          restore-keys: scanner-state-
+      - name: Έλεγχος
+        run: python -m scanner.apicheck
