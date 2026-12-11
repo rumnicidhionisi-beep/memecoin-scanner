@@ -4,6 +4,7 @@ import pytest
 
 from scanner import tracker
 from scanner.config import load_config
+from conftest import legacy
 from scanner.store import Store
 from scanner.telegram import Telegram
 
@@ -24,7 +25,7 @@ def fake_pair(mint, price, liq=20000, mc=60000):
 
 @pytest.fixture
 def cfg():
-    return load_config()
+    return legacy(load_config())
 
 
 @pytest.fixture
@@ -62,7 +63,8 @@ def test_first_touch_minus_30_is_loss(cfg, store, monkeypatch):
     feed(monkeypatch, {"B": 0.6})
     tracker.update(cfg, store)
     v = store.data["tracked"]["B"]
-    assert v["status"] == "loss" and v["closed_pct"] == -30 and not v["rug"]
+    # το stop γεμίζει στην τιμή που είδαμε (−40%), όχι στο ακριβές −30%: έτσι γίνεται στην πράξη
+    assert v["status"] == "loss" and v["closed_pct"] == -40 and not v["rug"]
 
 
 def test_rug_by_price_drop_and_by_liquidity(cfg, store, monkeypatch):
@@ -138,7 +140,7 @@ def test_daily_summary_counts(cfg, store, monkeypatch):
     s = tracker._stats(rows, 100)
     assert s["won"] == 1 and s["lost"] == 2 and s["rugs"] == 1 and s["open"] == 1
     assert s["winrate"] == pytest.approx(100 / 3, rel=1e-3)
-    assert s["closed_usd"] == pytest.approx(20 - 30 - 98)  # M +20, N -30, O rug -98
+    assert s["closed_usd"] == pytest.approx(20 - 40 - 98)  # M +20 (TP), N -40 (stop στην τιμή που είδαμε), O rug -98
 
 
 def test_each_signal_opens_both_strategies(cfg, store, monkeypatch):
@@ -154,7 +156,7 @@ def test_each_signal_opens_both_strategies(cfg, store, monkeypatch):
 
 
 def test_decision_buttons_name_both_strategies_and_none():
-    cfg = load_config()
+    cfg = legacy(load_config())
     rows = tracker.decision_buttons(cfg, "MINT")
     flat = [d for row in rows for _, d in row]
     assert "d|A|MINT" in flat and "d|B|MINT" in flat and "d|N|MINT" in flat

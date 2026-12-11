@@ -32,15 +32,19 @@ def _links(mint: str, url: str = "") -> str:
 def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict, lane: str = "") -> str:
     hot = res["score"] >= cfg.get("alerts", {}).get("hot_score", 80)
     head = "🔥 ΖΕΣΤΟ" if hot else "🟢 ΣΗΜΑ"
-    tag = {"narrative": "πάνω σε αφήγημα", "early": "γρήγορο νόμισμα", "survivors": "48h survivor",
-           "x_mint": "contract σε tweet", "pumpfun": "νέο pump.fun",
-          "trending": "trending στο DexScreener"}.get(lane, "")
+    tag = {"narrative": "πάνω σε είδηση/αφήγημα", "early": "γρήγορο νόμισμα", "survivors": "48h survivor",
+           "x_mint": "contract σε tweet", "pumpfun": "από pump.fun", "wallet": "αγορά πορτοφολιού",
+           "trending": "📈 μπήκε στα trending"}.get(lane, "")
     lines = [
         f"{head} <b>${esc(m['symbol'])}</b> — {esc(m['name'])}{'  · ' + tag if tag else ''}",
         f"Σκορ <b>{res['score']}/100</b> · MC {_money(m['mc'])} · Ηλικία {_age(m['age_h'])}",
         f"Liq {_money(m['liq'])} · Vol1h {_money(m['vol_1h'])} · 1h {m['chg_1h']:+.0f}% · "
         f"B/S {m['buys_1h']}/{m['sells_1h']}",
+        f"✅ Migration: ναι ({esc(m.get('dex') or '?')})"
+        + (f" · στα trending εδώ και {m['trending_since_min']}'" if m.get("trending_since_min") is not None else ""),
         "",
+        f"🪙 <b>Τι νόμισμα είναι:</b> {esc(ex.get('kind', ''))}",
+        f"📌 <b>Βασίζεται σε:</b> {esc(ex.get('based_on', ''))}",
         f"❓ <b>Γιατί βγήκε:</b> {esc(ex['why'])}",
         f"📰 <b>Τι έγινε:</b> {esc(ex['what'])}",
         f"{POT_ICON.get(ex['potential'], '🟡')} <b>Περιθώριο να γίνει viral: {esc(ex['potential'])}</b> — "
@@ -48,6 +52,15 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         f"⏱️ <b>Πόσο νωρίς:</b> {esc(ex['early'])}",
         f"⚠️ <b>Κίνδυνος:</b> {esc(ex['risk'])}",
     ]
+    if res.get("story"):
+        lines.append(f"🔎 <b>Γιατί σου το στέλνω:</b> {esc(res['story'])}")
+    if m.get("description"):
+        lines.append(f"📝 <b>Περιγραφή (από το ίδιο):</b> <i>{esc(m['description'][:300])}</i>")
+    if m.get("wallets"):
+        lines.append(f"👛 <b>Αγόρασαν:</b> {esc(', '.join(m['wallets'][:5]))}")
+    site = m.get("website") or ""
+    if site.startswith("http"):
+        lines.append(f'🌐 <a href="{esc(site)}">Site</a>')
     so = res.get("social") or {}
     if so.get("tweets"):
         lines.append(f"🗣️ <b>Στο X:</b> {so['tweets']} tweets · {so['authors']} λογαριασμοί · "
@@ -85,6 +98,7 @@ def token_alert(m: dict, res: dict, cfg: dict, narrative: dict | None, ex: dict,
         f"<code>{esc(m['mint'])}</code>",
         _links(m["mint"], m.get("url", "")),
         "Bundles/snipers δεν φαίνονται δωρεάν → γρήγορη ματιά στο Padre (Bundles ≤5%, Snipers ≤10%) πριν μπεις.",
+        "Η απόφαση είναι δική σου: πάτα στρατηγική ή «Δεν μπαίνω» για να μετράει στις αναφορές.",
     ]
     return "\n".join(lines)
 

@@ -15,7 +15,10 @@ PROMPT = """Είσαι αναλυτής Solana memecoins. Ο χρήστης θέ
 χωρίς να επινοείς στοιχεία που δεν υπάρχουν. Αν δεν φαίνεται η αιτία, πες το.
 
 Επέστρεψε ΜΟΝΟ JSON:
-{"why": "γιατί βγήκε το νόμισμα (1 πρόταση)",
+{"kind": "τι νόμισμα είναι: τι παριστάνει / τι meme ή πρόσωπο ή γεγονός (1 πρόταση, με βάση όνομα+περιγραφή)",
+ "based_on": "σε τι βασίζεται: συγκεκριμένη είδηση / tweet / γεγονός με ημερομηνία αν φαίνεται,
+              ή «Δεν βρέθηκε πραγματική βάση» αν δεν φαίνεται κάτι (1 πρόταση)",
+ "why": "γιατί βγήκε το νόμισμα (1 πρόταση)",
  "what": "τι ακριβώς έγινε: ποιος έγραψε/απάντησε τι, σε ποιον (1–2 προτάσεις)",
  "potential": "Υψηλό" | "Μεσαίο" | "Χαμηλό",
  "potential_why": "γιατί μπορεί/δεν μπορεί να γίνει viral: μέγεθος του λογαριασμού, engagement, αν το meme είναι
@@ -32,7 +35,11 @@ def _facts(m: dict, res: dict, narrative: dict | None, mentions: list[dict], cop
         "token": {"symbol": m["symbol"], "name": m["name"], "age_minutes": round((m["age_h"] or 0) * 60),
                   "market_cap": round(m["mc"]), "liquidity": round(m["liq"]), "volume_1h": round(m["vol_1h"]),
                   "price_change_1h_pct": m["chg_1h"], "buys_1h": m["buys_1h"], "sells_1h": m["sells_1h"],
-                  "has_dexscreener_profile": m["has_profile"], "twitter": m.get("twitter")},
+                  "has_dexscreener_profile": m["has_profile"], "twitter": m.get("twitter"),
+                  "description": m.get("description") or "", "website": m.get("website") or "",
+                  "dex": m.get("dex"), "trending_since_minutes": m.get("trending_since_min"),
+                  "bought_by_watched_wallets": m.get("wallets") or []},
+        "story_check": res.get("story"),
         "coins_with_same_name": copies,
         "score": res["score"], "flags": res["flags"], "x_social": res.get("social"),
         "holders": res.get("holders"),
@@ -76,7 +83,20 @@ def fallback(m: dict, res: dict, narrative: dict | None, mentions: list[dict], c
     age = (m["age_h"] or 0) * 60
     early = f"Ηλικία {age:.0f} λεπτά, MC ${m['mc']/1000:.0f}K."
     risk = res["flags"][0] if res["flags"] else "Τα memecoins κάνουν −80% πολύ γρήγορα."
-    return {"why": why, "what": what, "potential": pot, "potential_why": pot_why, "early": early, "risk": risk}
+    desc = (m.get("description") or "").strip()
+    kind = (f"«{m['name']}» (${m['symbol']}): {desc[:160]}" if desc
+            else f"«{m['name']}» (${m['symbol']}) — το ίδιο το νόμισμα δεν δίνει περιγραφή.")
+    if narrative:
+        src = narrative.get("source", "")
+        who = (f"ειδήσεις ({narrative.get('author', '')})" if src == "news"
+               else f"@{narrative.get('author', '')} στο {'X' if src == 'x' else src}")
+        based = f"{who}: «{(narrative.get('text') or '')[:140]}»"
+    elif res.get("story"):
+        based = res["story"]
+    else:
+        based = "Δεν βρέθηκε πραγματική βάση."
+    return {"kind": kind, "based_on": based, "why": why, "what": what, "potential": pot,
+            "potential_why": pot_why, "early": early, "risk": risk}
 
 
 def explain(m: dict, res: dict, narrative: dict | None, mentions: list[dict], copies: int,

@@ -2,6 +2,7 @@ import time
 
 from scanner import agents, alerts, tracker
 from scanner.config import load_config
+from conftest import legacy
 from scanner.store import Store
 
 MINT = "CSgbRaZ3Gw4TDJvPfCWU3u2kPEQT4JF2v6iB59WwAaMJ"
@@ -23,7 +24,7 @@ def _m(mint=MINT, price=1e-6, mc=50000.0):
 
 
 def test_board_coin_is_tracked_but_not_closed_at_take_profit(tmp_path, monkeypatch):
-    cfg = load_config()
+    cfg = legacy(load_config())
     store = Store(tmp_path / "s.json")
     assert tracker.track_board(cfg, store, _m(), "πίνακας x:a", {"text": "GTA6", "url": ""})
     rec = tracker.book(store)[MINT]
@@ -40,7 +41,7 @@ def test_board_coin_is_tracked_but_not_closed_at_take_profit(tmp_path, monkeypat
 
 
 def test_board_summary_is_separate_and_not_in_strategy_stats(tmp_path):
-    cfg = load_config()
+    cfg = legacy(load_config())
     store = Store(tmp_path / "s.json")
     tracker.track_board(cfg, store, _m(), "πίνακας x:a")
     text = tracker._strategy_blocks(cfg, store, 0, 10, "Σύνοψη")
@@ -50,7 +51,7 @@ def test_board_summary_is_separate_and_not_in_strategy_stats(tmp_path):
 
 
 def test_board_message_has_no_buttons_and_tracks_coins(tmp_path, monkeypatch):
-    cfg = load_config()
+    cfg = legacy(load_config())
     store = Store(tmp_path / "s.json")
     tg = FakeTG()
     monkeypatch.setattr(agents.rugcheck, "summary",
@@ -67,7 +68,7 @@ def test_board_message_has_no_buttons_and_tracks_coins(tmp_path, monkeypatch):
 
 
 def test_board_coin_can_still_get_a_real_alert_later(tmp_path):
-    cfg = load_config()
+    cfg = legacy(load_config())
     store = Store(tmp_path / "s.json")
     tracker.track_board(cfg, store, _m(), "πίνακας x:a")
     assert not tracker.is_alert_tracked(store, MINT)

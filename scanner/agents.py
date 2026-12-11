@@ -10,8 +10,8 @@ Both share the same safety check, score, Claude explanation and Telegram alert.
 import logging
 import time
 
-from . import alerts, explain, legit, narratives as nar, scoring, tracker
-from .sources import dexscreener as dex, news, rugcheck, tiktok, x_twitter, x_watch
+from . import alerts, explain, legit, narratives as nar, scoring, tracker, wallets
+from .sources import dexscreener as dex, meta, news, rugcheck, tiktok, x_twitter, x_watch
 
 log = logging.getLogger("scanner")
 
@@ -42,13 +42,38 @@ def best_narrative_for(m: dict, active: list[dict]) -> tuple[dict | None, float]
     return best, best_match
 
 
+def focus_skip(m: dict, store, cfg: dict) -> str | None:
+    """Τα νομίσματα που μας ενδιαφέρουν: MC ≥ focus.min_market_cap ΚΑΙ μετά το migration."""
+    fc = cfg.get("focus") or {}
+    lo = float(fc.get("min_market_cap", 50000))
+    if float(m.get("mc") or 0) < lo:
+        return f"MC κάτω από ${lo / 1000:.0f}K"
+    if fc.get("require_migrated", True) and not legit.post_migration(m, store):
+        return "δεν έχει κάνει migration ακόμα"
+    mig_ts = store.data.get("migrated", {}).get(m.get("mint", ""))
+    wait = float(fc.get("min_minutes_after_migration", 5)) * 60
+    if mig_ts and time.time() - mig_ts < wait:
+        return "μόλις έκανε migration (BOOST αγορές πρώτων λεπτών)"
+    return None
+
+
+STORY_RETRY_S = 20 * 60  # νόμισμα χωρίς ιστορία: ξαναελέγχεται σε 20' (μπορεί να το πιάσουν KOLs αργότερα)
+
+
 def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=None,
              lane: str = "", copies: int = 0) -> dict | None:
-    """Safety check + score + explanation + alert. Returns result or None if rejected."""
+    """Φίλτρα (≥$50K, migration) + ασφάλεια + σκορ + ιστορία (είδηση/KOLs/πορτοφόλια) + εξήγηση + μήνυμα."""
     s = cfg["secrets"]
     if tracker.is_alert_tracked(store, m["mint"]):  # ένα σήμα ανά νόμισμα: δεν ξαναστέλνουμε το ίδιο (ούτε rug)
         return None
+    skip = focus_skip(m, store, cfg)
+    if skip:  # δεν σημειώνεται: όταν περάσει τα $50K / κάνει migration θα ξαναελεγχθεί
+        log.debug("  ~ %s: %s", m.get("symbol", ""), skip)
+        return None
     if not store.should_alert(m["mint"], 100):  # alerted recently: don't spend API calls again
+        return None
+    waiting = store.data.setdefault("no_story", {})
+    if time.time() - waiting.get(m["mint"], 0) < STORY_RETRY_S:
         return None
     rug = rugcheck.summary(m["mint"])
     m["boosted"] = dex.is_boosted(m["mint"])
@@ -58,11 +83,17 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
         if handle:
             x_age = x_twitter.account_age_days(s["twitterapi_key"], handle)
     res = scoring.score(m, rug, cfg, narrative, match, x_age, copies)
+    if stats is not None:
+        stats["evaluated"] = stats.get("evaluated", 0) + 1
+    if res["rejected"]:
+        log.info("  ✗ %s rejected: %s", m["symbol"], res["rejected"])
+        store.mark_alerted(m["mint"], 0)  # don't re-check a rejected coin for a while
+        return None
     mentions = []
-    min_score = cfg.get("alerts", {}).get("min_score", 55)
-    # only look up X chatter for coins close to the alert line (saves twitterapi credits)
-    if not res["rejected"] and res["score"] >= min_score - 12 and s["twitterapi_key"] \
-            and cfg.get("social", {}).get("enabled", True):
+    # πόσο το συζητάνε στο X: χρειάζεται για να ξέρουμε αν υπάρχει ιστορία (KOLs) — cache 15'
+    # μόνο για νομίσματα κοντά στη γραμμή αποστολής (εξοικονόμηση credits twitterapi)
+    if s["twitterapi_key"] and cfg.get("social", {}).get("enabled", True) \
+            and res["score"] >= cfg.get("alerts", {}).get("min_score", 55) - 12:
         cache = store.data.setdefault("social_cache", {})
         hit = cache.get(m["mint"])
         if hit and time.time() - hit["ts"] < 15 * 60:
@@ -73,33 +104,39 @@ def evaluate(m: dict, cfg: dict, store, tg, narrative=None, match=0.0, stats=Non
             for k in [k for k, v in cache.items() if time.time() - v["ts"] > 3600]:
                 cache.pop(k, None)
         res = scoring.score(m, rug, cfg, narrative, match, x_age, copies, social_stats(mentions, cfg))
-    if stats is not None:
-        stats["evaluated"] = stats.get("evaluated", 0) + 1
-    if res["rejected"]:
-        log.info("  ✗ %s rejected: %s", m["symbol"], res["rejected"])
-        store.mark_alerted(m["mint"], 0)  # don't re-check a rejected coin for a while
-        return None
     log.info("  • %s score %s %s", m["symbol"], res["score"], res["parts"])
     ac = cfg.get("alerts", {})
     if res["score"] < ac.get("min_score", 55) or not store.should_alert(m["mint"], res["score"]):
         return res
-    # νόμισμα χωρίς κανένα αφήγημα (γρήγορο, trending ή όποιο άλλο): δεν στέλνουμε ζωντανά, μόνο στη σύνοψη
-    quiet = narrative is None and not ac.get("live_fast_without_narrative", False)
-    if quiet:
-        store.mark_alerted(m["mint"], res["score"])
+    ok, story_src = legit.story(narrative, res.get("social"), m.get("wallets"), store, cfg)
+    if not ok and (cfg.get("focus") or {}).get("require_story", True):
+        waiting[m["mint"]] = time.time()
+        for k in [k for k, t in waiting.items() if time.time() - t > 86400]:
+            waiting.pop(k, None)
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
-                         "score": res["score"], "why": "χωρίς αφήγημα — μόνο σύνοψη"})
-        log.info("  ~ %s quiet (no narrative, lane %s)", m["symbol"], lane)
+                         "score": res["score"], "why": f"{story_src} — δεν στάλθηκε"})
+        log.info("  ~ %s: %s (lane %s)", m["symbol"], story_src, lane)
         return res
+    res["story"] = story_src
+    if not m.get("description"):
+        m.update(meta.describe(m["mint"]))
     ex = explain.explain(m, res, narrative, mentions, copies,
                          s["anthropic_key"] if ac.get("explain", True) else "", s["anthropic_model"])
     sent = tg.send(alerts.token_alert(m, res, cfg, narrative, ex, lane),
                    buttons=tracker.decision_buttons(cfg, m["mint"]))
     store.mark_alerted(m["mint"], res["score"])  # σημειώνεται ακόμα κι αν απέτυχε: να μην ξαναμπεί στον επόμενο κύκλο
     if sent:
-        src = (f"{narrative.get('source', '')}:{narrative.get('author', '')}" if narrative
-               else f"χωρίς αφήγημα ({lane})")
+        if narrative:
+            src = f"{narrative.get('source', '')}:{narrative.get('author', '')}"
+        elif m.get("wallets"):
+            src = "πορτοφόλια:" + ",".join(m["wallets"][:2])
+        else:
+            src = "KOLs στο X"
+        if lane == "trending":
+            src = "trending · " + src
         m["rug_warn"] = res.get("rug_warn") or []
+        m["why"] = ex.get("why", "")
+        m["story"] = story_src
         tracker.track(cfg, store, m, lane, res["score"], src, narrative)
         store.add_event({"type": "coin", "symbol": m["symbol"], "mint": m["mint"], "mc": m["mc"],
                          "score": res["score"], "why": ex["why"]})
@@ -182,7 +219,7 @@ def board_for(cfg: dict, store, tg, n: dict, coins: list, stats: dict | None = N
                      "lp_locked_pct": rug.get("lp_locked_pct"), "danger": len(rug.get("danger") or [])}
         if tracker.track_board(cfg, store, m, src, n):
             rows.append(m)
-    if rows:
+    if rows and cfg.get("alerts", {}).get("board_live", False):
         tg.send(alerts.board_alert(n, rows))
         if stats is not None:
             stats["board"] = stats.get("board", 0) + len(rows)
@@ -238,7 +275,8 @@ def onchain_agent(cfg: dict, store, tg, stats: dict) -> None:
     oc = cfg.get("onchain", {})
     discovered = dex.latest_solana_tokens() if oc.get("enabled") else []
     watched = store.watched(cfg.get("pumpfun", {}).get("watch_hours", 6))
-    mints = list(dict.fromkeys(discovered + list(watched)))
+    wallet_buys = wallets.recent_buys(store, cfg)
+    mints = list(dict.fromkeys(discovered + list(watched) + list(wallet_buys)))
     if not mints:
         return
     mc = cfg.get("matching", {})
@@ -246,47 +284,47 @@ def onchain_agent(cfg: dict, store, tg, stats: dict) -> None:
     by_pid = {n.get("pid"): n for n in active}
     for mint, p in dex.best_pair_per_token(dex.pairs_for_tokens(mints)).items():
         m = dex.metrics(p)
+        if mint in wallet_buys:
+            m["wallets"] = wallet_buys[mint]
         if mint in watched and by_pid.get(watched[mint]["pid"]):
             n, match, lane = by_pid[watched[mint]["pid"]], 1.0, "pumpfun"
         else:
             n, match = best_narrative_for(m, active)
-            lane = "narrative" if n else scoring.onchain_lane(m, oc)
+            lane = "narrative" if n else ("wallet" if m.get("wallets") else scoring.onchain_lane(m, oc))
         if n and scoring.narrative_filter(m, mc):
             continue
         if not n and not lane:
             continue
-        if n:  # αφήγημα: μόνο αληθινό γεγονός, viral και ΠΡΙΝ το migration
-            if legit.migrated(mint, store) or legit.is_migrated_pair(p):
-                log.info("  ~ %s: έγινε migration, δεν στέλνουμε", m.get("symbol", ""))
-                continue
-            ok, why = legit.gate(n, store, cfg)
-            if not ok:
-                log.info("  ~ %s: %s", m.get("symbol", ""), why)
-                continue
         evaluate(m, cfg, store, tg, n, match, stats, lane=lane)
     stats["onchain_checked"] = len(mints)
 
 
 # ---------------------------------------------------------------- trending
 def trending_agent(cfg: dict, store, tg, stats: dict) -> None:
-    """Νέο νόμισμα που μπαίνει στα trending / boosted του DexScreener → ελέγχος + ειδοποίηση.
-    Κάθε token μόνο μία φορά (το «trend_seen»)."""
+    """Νομίσματα στα trending (GeckoTerminal trending pools + DexScreener boosts).
+    Κάθε νόμισμα ξαναελέγχεται για `recheck_hours` από τη στιγμή που μπήκε στη λίστα, γιατί συχνά
+    μπαίνει πριν τα $50K ή πριν το migration. Στέλνεται μόνο αν έχει ιστορία (είδηση / KOLs / πορτοφόλια)."""
     tc = cfg.get("trending") or {}
     if not tc.get("enabled", True):
         return
-    seen = store.data.setdefault("trend_seen", {})
-    addrs = [a for a in dex.boosted_solana_tokens() if a not in seen]
-    if not addrs:
-        return
     now = time.time()
-    for a in addrs:
-        seen[a] = now
+    seen = store.data.setdefault("trend_seen", {})
+    current = dex.trending_solana_tokens(tc.get("geckoterminal", True))
+    for a in current:
+        seen.setdefault(a, now)  # πότε το πρωτοείδαμε στα trending
     for k in [k for k, t in seen.items() if now - t > 2 * 86400]:
         seen.pop(k, None)
-    for mint, p in list(dex.best_pair_per_token(dex.pairs_for_tokens(addrs[: tc.get("max_per_cycle", 15)])).items()):
+    window = float(tc.get("recheck_hours", 6)) * 3600
+    addrs = [a for a in current if now - seen[a] <= window and not tracker.is_alert_tracked(store, a)]
+    if not addrs:
+        return
+    active = store.active_narratives(cfg.get("matching", {}).get("narrative_ttl_hours", 24))
+    for mint, p in list(dex.best_pair_per_token(dex.pairs_for_tokens(addrs[: tc.get("max_per_cycle", 30)])).items()):
         m = dex.metrics(p)
-        evaluate(m, cfg, store, tg, None, 0.0, stats, lane="trending")
-    stats["trending_new"] = stats.get("trending_new", 0) + len(addrs)
+        m["trending_since_min"] = round((now - seen.get(mint, now)) / 60)
+        n, match = best_narrative_for(m, active)
+        evaluate(m, cfg, store, tg, n, match, stats, lane="trending")
+    stats["trending"] = stats.get("trending", 0) + len(addrs)
 
 
 # ---------------------------------------------------------------- watch famous accounts

@@ -29,12 +29,15 @@ def pairs_for_tokens(addresses: list[str]) -> list[dict]:
 def latest_solana_tokens() -> list[str]:
     """New DexScreener profiles + latest boosts (these are paid listings: a dev who pays
     for a profile/boost is at least investing in the coin)."""
+    from . import meta
     addrs = []
-    for path in ("/token-profiles/latest/v1", "/token-boosts/latest/v1", "/token-boosts/top/v1"):
+    for path in ("/token-profiles/latest/v1", "/token-boosts/latest/v1", "/token-boosts/top/v1",
+                 "/community-takeovers/latest/v1"):
         data = get_json(BASE + path)
         for t in data if isinstance(data, list) else []:
             if t.get("chainId") == "solana" and t.get("tokenAddress"):
                 addrs.append(t["tokenAddress"])
+                meta.remember_profile(t)
     return list(dict.fromkeys(addrs))
 
 
@@ -47,6 +50,37 @@ def boosted_solana_tokens() -> list[str]:
             if t.get("chainId") == "solana" and t.get("tokenAddress"):
                 addrs.append(t["tokenAddress"])
     return list(dict.fromkeys(addrs))
+
+
+GECKO = "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools"
+
+
+_GECKO = {"at": 0.0, "list": []}
+
+
+def gecko_trending_tokens(pages: int = 1, every_s: float = 180) -> list[str]:
+    """Τα trending pools της Solana στο GeckoTerminal (δωρεάν, χωρίς κλειδί, ~30 κλήσεις/λεπτό).
+    Επιστρέφει τις διευθύνσεις των base tokens με τη σειρά της κατάταξης."""
+    if time.time() - _GECKO["at"] < every_s:  # δωρεάν όριο ~5 κλήσεις/λεπτό: μία κλήση ανά 3'
+        return list(_GECKO["list"])
+    out = []
+    for page in range(1, pages + 1):
+        data = get_json(GECKO, params={"page": page, "duration": "1h"},
+                        headers={"accept": "application/json"}) or {}
+        for pool in data.get("data") or []:
+            rel = ((pool.get("relationships") or {}).get("base_token") or {}).get("data") or {}
+            tid = rel.get("id") or ""
+            addr = tid.split("_", 1)[1] if tid.startswith("solana_") else ""
+            if addr and addr not in STABLE_OR_SOL:
+                out.append(addr)
+    _GECKO.update(at=time.time(), list=list(dict.fromkeys(out)) or _GECKO["list"])
+    return list(_GECKO["list"])
+
+
+def trending_solana_tokens(gecko: bool = True) -> list[str]:
+    """Trending = GeckoTerminal trending pools (αληθινή κατάταξη) + DexScreener boosts (πληρωμένη προβολή)."""
+    addrs = gecko_trending_tokens() if gecko else []
+    return list(dict.fromkeys(addrs + boosted_solana_tokens()))
 
 
 _BOOST = {"at": 0.0, "set": set()}

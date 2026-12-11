@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 
-from . import agents, alerts, legit, narratives as nar, premigration, tracker
+from . import agents, alerts, legit, narratives as nar, premigration, tracker, wallets
 from .config import load_config
 from .sources import pumpportal, x_twitter
 from .store import Store
@@ -40,11 +40,10 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
         agents.onchain_agent(cfg, store, tg, stats)
     except Exception:
         log.exception("on-chain agent failed")
-    if not fast:
-        try:
-            agents.trending_agent(cfg, store, tg, stats)
-        except Exception:
-            log.exception("trending agent failed")
+    try:  # trending σε ΚΑΘΕ κύκλο: θέλουμε το νόμισμα τη στιγμή που μπαίνει στη λίστα
+        agents.trending_agent(cfg, store, tg, stats)
+    except Exception:
+        log.exception("trending agent failed")
     try:
         tracker.update(cfg, store)          # τιμές των ανοιχτών σημάτων (κερδοφόρο / χαμένο / rug)
         tracker.maybe_report(cfg, store, tg)  # έλεγχος κάθε 30' + σύνοψη ημέρας
@@ -117,15 +116,25 @@ class Listener:
     def on_migration(self, msg):
         legit.mark_migrated(msg["mint"], self.store, time.time())
 
+    def on_trade(self, msg):
+        if wallets.record_trade(msg, self.cfg, self.store):
+            log.info("👛 αγορά πορτοφολιού: %s", msg.get("mint"))
+
     def drain(self):
         while self.pending:
             mint, pid, symbol = self.pending.pop(0)
             self.store.watch(mint, pid, symbol)
 
 
+def _stream(cfg, li, seconds: float | None = None):
+    return pumpportal.stream(li.on_new_token, seconds, on_migration=li.on_migration,
+                             api_key=cfg['secrets']['pumpportal_key'],
+                             wallets=list(wallets.watched(cfg)), on_trade=li.on_trade)
+
+
 async def live(cfg, store, tg, every_min: float, duration_s: float | None = None):
     li = Listener(cfg, store, tg)
-    stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key']))
+    stream = asyncio.create_task(_stream(cfg, li))
     poll = cfg.get("x", {}).get("poll_seconds", 60)
     last_full = 0.0
     end = time.time() + duration_s if duration_s else None
@@ -150,7 +159,7 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
             except Exception:
                 log.exception("decision poll failed")
         if stream.done():
-            stream = asyncio.create_task(pumpportal.stream(li.on_new_token, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key']))
+            stream = asyncio.create_task(_stream(cfg, li))
     stream.cancel()
     li.drain()
     store.save()
@@ -159,7 +168,7 @@ async def live(cfg, store, tg, every_min: float, duration_s: float | None = None
 
 async def listen_for(cfg, store, tg, seconds: float):
     li = Listener(cfg, store, tg)
-    await pumpportal.stream(li.on_new_token, seconds, on_migration=li.on_migration, api_key=cfg['secrets']['pumpportal_key'])
+    await _stream(cfg, li, seconds)
     li.drain()
 
 
@@ -195,7 +204,9 @@ def main():
                      f"TikTok {'✓' if s['apify_token'] else '✗'} · "
                      f"Claude {'✓' if s['anthropic_key'] else '✗ (χωρίς εξηγήσεις AI)'} · "
                      "Ειδήσεις ✓ · DexScreener ✓ · RugCheck ✓ · pump.fun ✓\n"
-                     f"Σύνοψη κάθε {cfg.get('alerts', {}).get('digest_every_minutes', 30)}'.")
+                     f"Πορτοφόλια σε παρακολούθηση: {len(wallets.watched(cfg))}\n"
+                     "Φίλτρα: MC ≥ $50K · μετά το migration · με είδηση ή KOLs.\n"
+                     "Αναφορές: τέλος ημέρας, εβδομάδας και μήνα.")
         raise SystemExit(0 if ok else 1)
 
     if a.live:

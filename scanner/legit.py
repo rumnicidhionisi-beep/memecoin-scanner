@@ -8,7 +8,12 @@
 import logging
 
 log = logging.getLogger("scanner")
-MIGRATED_DEX = {"pumpswap", "raydium", "meteora", "orca", "moonshot"}
+MIGRATED_DEX = {"pumpswap", "raydium", "meteora", "orca", "meteoradamm", "meteoradammv2", "raydiumcpmm",
+                "raydiumclmm", "fluxbeam", "lifinity"}
+# bonding curves (πριν το migration): δεν στέλνονται πια
+BONDING_DEX = {"pumpfun", "launchlab", "moonshot", "meteoradbc", "boop", "believe", "bags", "heaven",
+               "letsbonk", "bonkfun", "jupstudio", "dbc", "moonit", "printr", "rise",
+               "raydium-launchpad", "raydiumlaunchpad", "launchpad"}
 
 
 def legit_source(n: dict) -> bool:
@@ -52,3 +57,36 @@ def mark_migrated(mint: str, store, now: float) -> None:
 
 def is_migrated_pair(pair: dict) -> bool:
     return (pair.get("dexId") or "").lower() in MIGRATED_DEX
+
+
+def post_migration(m: dict, store) -> bool:
+    """Το νόμισμα έχει φύγει από τη bonding curve: event migration από PumpPortal ή pair σε κανονικό DEX.
+    Άγνωστο dexId που ΔΕΝ είναι bonding curve μετράει ως DEX (π.χ. νέα έκδοση Raydium/Meteora)."""
+    if migrated(m.get("mint", ""), store):
+        return True
+    dex = (m.get("dex") or "").lower()
+    if not dex:
+        return False
+    return dex in MIGRATED_DEX or dex not in BONDING_DEX
+
+
+def story(narrative: dict | None, social: dict | None, wallets: list | None, store, cfg: dict) -> tuple[bool, str]:
+    """Υπάρχει πραγματική ιστορία πίσω από το νόμισμα; (ok, πηγή)
+    • είδηση ή tweet tier-1 με αρκετές αναφορές (gate)
+    • ή ποιοτικοί λογαριασμοί στο X (KOLs) το συζητάνε
+    • ή αγόρασαν πορτοφόλια που παρακολουθούμε"""
+    fc = cfg.get("focus") or {}
+    so = social or {}
+    q, authors = int(so.get("quality_authors") or 0), int(so.get("authors") or 0)
+    kol_q, kol_a = int(fc.get("kol_min_quality_accounts", 3)), int(fc.get("kol_min_authors", 5))
+    if narrative:
+        ok, why = gate(narrative, store, cfg)
+        if ok:
+            return True, f"είδηση/διάσημος ({why})"
+        if q >= max(1, kol_q - 1):  # αφήγημα από KOL/viral + λίγοι ποιοτικοί λογαριασμοί αρκούν
+            return True, f"αφήγημα + {q} ποιοτικοί λογαριασμοί στο X"
+    if q >= kol_q and authors >= kol_a:
+        return True, f"KOLs: {q} λογαριασμοί με 5K+ followers ({authors} συνολικά)"
+    if wallets and (cfg.get("wallets") or {}).get("counts_as_story", True):
+        return True, "αγόρασαν πορτοφόλια που παρακολουθούμε: " + ", ".join(wallets[:3])
+    return False, "χωρίς είδηση, χωρίς KOLs"
