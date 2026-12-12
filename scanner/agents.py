@@ -259,9 +259,9 @@ def board_for(cfg: dict, store, tg, n: dict, coins: list, stats: dict | None = N
             continue
         rug = rugcheck.summary(m["mint"]) or {}
         t10 = rug.get("top10_pct")
-        if reject and t10 is not None and t10 > reject:  # πάνω από το όριο: ούτε στον πίνακα
-            log.info("  ~ πίνακας: %s παρακάμφθηκε (Top10 %.0f%% > %.0f%%)", m.get("symbol", ""), t10, reject)
-            continue
+        # Δεκ 2026: ΟΛΑ τα νομίσματα του πίνακα μπαίνουν· τα rugs (Top10 πάνω από το όριο) φαίνονται με τα νούμερά τους
+        if reject and t10 is not None and t10 > reject:
+            log.info("  ~ πίνακας: %s με Top10 %.0f%% (πάνω από %.0f%%)", m.get("symbol", ""), t10, reject)
         m["feat"] = {"top10_pct": t10, "dev_pct": rug.get("dev_pct"),
                      "lp_locked_pct": rug.get("lp_locked_pct"), "danger": len(rug.get("danger") or [])}
         if tracker.track_board(cfg, store, m, src, n):
