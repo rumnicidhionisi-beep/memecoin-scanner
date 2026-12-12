@@ -57,7 +57,8 @@ def test_board_message_has_no_buttons_and_tracks_coins(tmp_path, monkeypatch):
     monkeypatch.setattr(agents.rugcheck, "summary",
                         lambda mint: {"top10_pct": 12.0, "dev_pct": 2.0, "lp_locked_pct": 99.0, "danger": []})
     n = {"keywords": ["gta6"], "source": "x", "author": "MarioNawfal", "text": "GTA6", "url": ""}
-    agents.board_for(cfg, store, tg, n, [(_m(), 1.0), (_m(MINT2), 1.0)])
+    # δεύτερο νόμισμα με ΔΙΑΦΟΡΕΤΙΚΟ ticker (ίδιο ticker + ίδιος συγγραφέας μέσα σε 24ω = αντίγραφο, δεν μπαίνει)
+    agents.board_for(cfg, store, tg, n, [(_m(), 1.0), (dict(_m(MINT2), symbol="GTA2"), 1.0)])
     assert len(tg.sent) == 1
     text, buttons = tg.sent[0]
     assert buttons is None and "GTA" in text and "Top10 12.0%" in text and "LP 99.0%" in text

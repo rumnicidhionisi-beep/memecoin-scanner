@@ -248,13 +248,25 @@ def board_for(cfg: dict, store, tg, n: dict, coins: list, stats: dict | None = N
     if not new:
         return
     src = f"πίνακας {n.get('source', '')}:{n.get('author', '')}"
+    reject = float((cfg.get("safety") or {}).get("reject_top10_pct") or 0)
+    now = time.time()
+    # ένα αντίγραφο ανά ticker και συγγραφέα μέσα σε 24 ώρες (τα ίδια ονόματα από το ίδιο άτομο = ένα νόμισμα)
+    seen = {(r.get("symbol"), r.get("src")) for r in tracker.book(store).values()
+            if r.get("lane") == "board" and now - float(r.get("ts") or 0) < 86400}
     rows = []
     for m in new:
+        if (m.get("symbol"), src) in seen:
+            continue
         rug = rugcheck.summary(m["mint"]) or {}
-        m["feat"] = {"top10_pct": rug.get("top10_pct"), "dev_pct": rug.get("dev_pct"),
+        t10 = rug.get("top10_pct")
+        if reject and t10 is not None and t10 > reject:  # πάνω από το όριο: ούτε στον πίνακα
+            log.info("  ~ πίνακας: %s παρακάμφθηκε (Top10 %.0f%% > %.0f%%)", m.get("symbol", ""), t10, reject)
+            continue
+        m["feat"] = {"top10_pct": t10, "dev_pct": rug.get("dev_pct"),
                      "lp_locked_pct": rug.get("lp_locked_pct"), "danger": len(rug.get("danger") or [])}
         if tracker.track_board(cfg, store, m, src, n):
             rows.append(m)
+            seen.add((m.get("symbol"), src))
     if rows and cfg.get("alerts", {}).get("board_live", False):
         tg.send(alerts.board_alert(n, rows))
         if stats is not None:
@@ -278,7 +290,8 @@ def narrative_agent(cfg: dict, store, tg, stats: dict, sources=("x", "tiktok", "
     mc = cfg.get("matching", {})
     new_ids = {n["pid"] for n in new_narr}
     now = time.time()
-    active = store.active_narratives(mc.get("narrative_ttl_hours", 24))
+    # μόνο αξιόπιστα αφηγήματα (είδηση / tier-1 / επιβεβαιωμένα από είδηση) ανοίγουν αναζήτηση
+    active = [n for n in store.active_narratives(mc.get("narrative_ttl_hours", 24)) if legit.trusted(n, store)]
     # FRESH narratives (< watch_minutes) are re-searched every cycle: the coin often appears minutes later
     fresh = [n for n in active if n.get("pid") not in new_ids
              and now - n["ts"] < mc.get("watch_minutes", 90) * 60]
@@ -287,7 +300,7 @@ def narrative_agent(cfg: dict, store, tg, stats: dict, sources=("x", "tiktok", "
     if recheck_older:
         older = sorted([n for n in active if n.get("pid") not in new_ids and n not in fresh],
                        key=lambda n: n["weight"], reverse=True)[:5]
-    for n in new_narr + fresh[:15] + older:
+    for n in [n for n in new_narr if legit.trusted(n, store)] + fresh[:15] + older:
         tokens, copies = find_tokens_for(n, cfg, limit=8)
         if tokens:
             log.info("Narrative @%s %s -> %s", n.get("author"), n["keywords"], [t[0]["symbol"] for t in tokens])
@@ -316,7 +329,7 @@ def onchain_agent(cfg: dict, store, tg, stats: dict) -> None:
     if not mints:
         return
     mc = cfg.get("matching", {})
-    active = store.active_narratives(mc.get("narrative_ttl_hours", 24))
+    active = [n for n in store.active_narratives(mc.get("narrative_ttl_hours", 24)) if legit.trusted(n, store)]
     by_pid = {n.get("pid"): n for n in active}
     for mint, p in dex.best_pair_per_token(dex.pairs_for_tokens(mints)).items():
         m = dex.metrics(p)
@@ -354,7 +367,8 @@ def trending_agent(cfg: dict, store, tg, stats: dict) -> None:
     addrs = [a for a in current if now - seen[a] <= window and not tracker.is_alert_tracked(store, a)]
     if not addrs:
         return
-    active = store.active_narratives(cfg.get("matching", {}).get("narrative_ttl_hours", 24))
+    active = [n for n in store.active_narratives(cfg.get("matching", {}).get("narrative_ttl_hours", 24))
+              if legit.trusted(n, store)]
     for mint, p in list(dex.best_pair_per_token(dex.pairs_for_tokens(addrs[: tc.get("max_per_cycle", 30)])).items()):
         m = dex.metrics(p)
         m["trending_since_min"] = round((now - seen.get(mint, now)) / 60)

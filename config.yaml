@@ -62,14 +62,15 @@ x:
     follows_every_minutes: 60
     follows: [elonmusk, cz_binance, realDonaldTrump, heyibinance, aeyakovenko, a1lon9]
   # Viral tweets από οποιονδήποτε που μιλάνε για memecoin
+  # ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΟ (Δεκ 2026): τα viral tweets δεν ανοίγουν αφήγημα (έβγαζαν ψεύτικα). Ξανά μόνο αν το θες για παρακολούθηση.
   viral_search:
-    enabled: true
+    enabled: false
     query: '("pump.fun" OR memecoin OR "new coin" OR "CA:") lang:en'
     min_likes: 1000
     every_minutes: 10
   # Ό,τι γίνεται viral ΓΕΝΙΚΑ στο X τώρα (ζώα, memes, ατάκες) — εκεί γεννιούνται τα memecoins
   viral_general:
-    enabled: true
+    enabled: false   # ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΟ: ίδιος λόγος με το viral_search παραπάνω
     every_minutes: 30
     window_hours: 3
     min_likes: 50000
@@ -95,6 +96,10 @@ news:
     # decrypt.co: αφαιρέθηκε (timeout σε κάθε κύκλο, καθυστερούσε τον scanner)
     - https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml   # CoinDesk: επιβεβαιωμένα ειδησεογραφικά άρθρα
     - https://www.theblock.co/rss.xml                                   # The Block: ειδήσεις αγοράς/κρυπτο
+    # Αξιόπιστα μέσα μέσω Google News (site: φίλτρο): μόνο για memecoin / pump.fun (Δεκ 2026)
+    - https://news.google.com/rss/search?q=(memecoin+OR+%22pump.fun%22+OR+%22meme+coin%22)+site:reuters.com+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=(memecoin+OR+%22pump.fun%22+OR+%22meme+coin%22)+site:apnews.com+when:1d&hl=en-US&gl=US&ceid=US:en
+    - https://news.google.com/rss/search?q=(memecoin+OR+%22pump.fun%22+OR+%22meme+coin%22)+site:bloomberg.com+when:1d&hl=en-US&gl=US&ceid=US:en
     # Διάσημοι + crypto μέσω ειδήσεων (δωρεάν, δεν εξαρτάται από handles)
     - https://news.google.com/rss/search?q=%22Pump.fun%22+when:1d&hl=en-US&gl=US&ceid=US:en
     - https://news.google.com/rss/search?q=%22Logan+Paul%22+crypto+when:1d&hl=en-US&gl=US&ceid=US:en
@@ -117,9 +122,10 @@ social:
 # ΚΑΙ έχει ιστορία: είδηση/διάσημος, ή ποιοτικοί λογαριασμοί στο X (KOLs), ή αγορά πορτοφολιού της λίστας.
 # Η απόφαση αγοράς είναι πάντα δική σου (κουμπιά).
 focus:
-  min_market_cap: 70000        # το migration γίνεται ~$60–80K: από $70K = έχει ήδη ανέβει λίγο μετά το migration
+  min_market_cap: 50000        # Δεκ 2026: από $50K (ήταν 70K). Το migration γίνεται ~$60–80K
   require_migrated: true
   require_story: true
+  allow_kol_story: false        # Δεκ 2026: η ιστορία μόνο από είδηση / tier-1 / Truth Social· όχι από KOLs (ψεύτικα)
   min_minutes_after_migration: 5   # το pump.fun BOOST αγοράζει αυτόματα τα πρώτα 5' μετά το migration: περιμένουμε
   kol_min_quality_accounts: 3   # τουλάχιστον τόσοι λογαριασμοί με 5K+ followers να το αναφέρουν
   kol_min_authors: 5            # και τουλάχιστον τόσοι διαφορετικοί λογαριασμοί συνολικά
@@ -141,7 +147,7 @@ matching:
   narrative_ttl_hours: 24      # πόσο μένει «ζωντανό» ένα αφήγημα
   watch_minutes: 90            # φρέσκα αφηγήματα: ψάχνουμε token σε ΚΑΘΕ κύκλο
   max_token_age_hours: 48
-  min_market_cap: 70000        # νόμισμα πάνω σε είδηση: μόνο από $70K και πάνω
+  min_market_cap: 50000        # νόμισμα πάνω σε είδηση: από $50K και πάνω (Δεκ 2026)
   min_liquidity_usd: 4000
   min_volume_1h_usd: 2000
 
@@ -152,7 +158,7 @@ onchain:
   enabled: true
   max_vol_liq_ratio_24h: 30    # πάνω από αυτό = πιθανό fake volume
   early:
-    enabled: true
+    enabled: false   # Δεκ 2026: χωρίς αφήγημα δεν στέλνουμε· η λωρίδα αυτή έβγαζε νομίσματα χωρίς είδηση
     max_age_hours: 1
     min_market_cap: 70000
     min_liquidity_usd: 8000
@@ -160,7 +166,7 @@ onchain:
     min_avg_trade_usd: 15      # όγκος 1h / συναλλαγές 1h -> κόβει micro-bots
     min_price_change_1h: 0
   survivors:
-    enabled: true
+    enabled: false   # Δεκ 2026: ίδιος λόγος με early
     min_age_hours: 1
     max_age_hours: 48
     min_market_cap: 70000
@@ -175,7 +181,7 @@ safety:
   reject_if_mint_authority: true
   reject_if_freeze_authority: true
   max_top10_pct: 25            # τα δικά σου όρια από το Padre
-  reject_top10_pct: 35         # πάνω από αυτό δεν στέλνεται καθόλου (πριν: 25)
+  reject_top10_pct: 50         # πάνω από αυτό δεν στέλνεται ούτε μπαίνει στον πίνακα (Δεκ 2026: 50· πριν 35, 25)
   max_dev_pct: 5
   max_insiders_pct: 20
   reject_insiders_pct: 40      # πάνω από αυτό = απόρριψη

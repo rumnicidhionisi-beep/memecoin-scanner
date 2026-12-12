@@ -102,6 +102,8 @@ def test_real_age_uses_oldest_pair():
 
 def test_early_lane_catches_fast_coin(cfg):
     oc = cfg["onchain"]
+    oc["early"]["enabled"] = True  # οι λωρίδες early/survivors είναι απενεργοποιημένες στο config (Δεκ 2026)· τις ελέγχουμε εδώ
+    oc["survivors"]["enabled"] = True
     fast = dex.metrics(pair("FAST", "Fast", "M", age_h=0.4, mc=60000, v1=30000, b1=500, s1=300))
     assert scoring.onchain_lane(fast, oc) == "early"
     slow = dex.metrics(pair("S", "S", "M", age_h=0.4, mc=20000))
@@ -184,12 +186,13 @@ def test_fresh_narrative_rechecked_until_coin_appears(monkeypatch, cfg, store, t
 
 
 def test_contract_in_kol_tweet(monkeypatch, cfg, store, tg):
+    # Δεκ 2026: tweet tier-2 (KOL) χωρίς είδηση που το επιβεβαιώνει ΔΕΝ ανοίγει αφήγημα
     t = tweet(3, f"this one is cooking {MINT}", author="blknoiz06", tier=2, mints=[MINT])
     monkeypatch.setattr(agents, "collect_posts", lambda c, s, src=None: [t])
     monkeypatch.setattr(agents.dex, "pairs_for_tokens",
                         lambda mints: [pair("ZZZ", "Something", MINT, age_h=0.5, mc=40000)] if MINT in mints else [])
     agents.narrative_agent(cfg, store, tg, {})
-    assert len(tg.sent) == 1 and "$ZZZ" in tg.sent[0] and "@blknoiz06" in tg.sent[0]
+    assert tg.sent == []
 
 
 def test_narrative_only_alert_needs_claude(monkeypatch, cfg, store, tg):

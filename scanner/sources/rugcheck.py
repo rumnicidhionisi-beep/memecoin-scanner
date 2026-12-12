@@ -41,7 +41,9 @@ def _from_report(data: dict) -> dict:
             _strings({k: v for k, v in mk.items() if k != "lp"}, pool_accounts)
     holders = [h for h in data.get("topHolders") or [] if isinstance(h, dict)
                and h.get("address") not in pool_accounts and h.get("owner") not in pool_accounts]
-    top10 = sum(float(h.get("pct") or 0) for h in holders[:10]) if holders else None
+    # αν λείπει έστω ένα ποσοστό από τους 10 πρώτους, δεν βγάζουμε «0%» (θα περνούσε σαν καθαρό)· None = άγνωστο
+    pcts = [_pct(h.get("pct")) for h in holders[:10]]
+    top10 = round(sum(pcts), 1) if holders and all(p is not None for p in pcts) else None
     insiders = [h for h in holders if h.get("insider")]
     token = data.get("token") or {}
     supply, dec = token.get("supply"), token.get("decimals")
@@ -57,7 +59,7 @@ def _from_report(data: dict) -> dict:
     if dev_pct is None and creator:  # χωρίς creatorBalance: ο dev είναι ο creator μέσα στους top holders
         for h in holders:
             if creator in (str(h.get("address") or ""), str(h.get("owner") or "")):
-                dev_pct = float(h.get("pct") or 0)
+                dev_pct = _pct(h.get("pct"))
                 break
     lp_locked = data.get("lpLockedPct")
     if lp_locked is None:
