@@ -96,7 +96,7 @@ def score(m: dict, rug: dict | None, cfg: dict, narrative: dict | None = None,
             safety -= 8
             flags.append(f"Insiders κρατάνε {ins:.0f}% ({rug.get('insiders_count')} πορτοφόλια)")
         if rug.get("full") and t10 is not None and t10 <= sc.get("max_top10_pct", 25) \
-                and (dev is None or dev <= sc.get("max_dev_pct", 5)) and (ins or 0) <= sc.get("max_insiders_pct", 20):
+                and dev is not None and dev <= sc.get("max_dev_pct", 5) and (ins or 0) <= sc.get("max_insiders_pct", 20):
             safety += 3
             reasons.append(f"Holders καθαροί: Top10 {t10:.0f}% · Dev {dev or 0:.1f}% · Insiders {ins or 0:.0f}%")
         for d in rug.get("danger", [])[:3]:

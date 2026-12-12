@@ -94,7 +94,16 @@ def test_no_story_is_not_sent_and_retried_later(cfg, store, monkeypatch):
     assert MINT in store.data["no_story"] and MINT not in store.data["alerted"]
 
 
-def test_kols_count_as_story(cfg, store, monkeypatch):
+def test_kols_alone_do_not_count_by_default(cfg, store, monkeypatch):
+    # Δεκ 2026: KOLs χωρίς είδηση δεν είναι ιστορία (ψεύτικα). Μόνο με focus.allow_kol_story = true.
+    _stub(monkeypatch, social={"quality_authors": 4, "authors": 9})
+    tg = FakeTG()
+    agents.evaluate(coin(), cfg, store, tg, None, 0.0, None, lane="trending")
+    assert tg.sent == []
+
+
+def test_kols_count_as_story_when_allowed(cfg, store, monkeypatch):
+    cfg["focus"]["allow_kol_story"] = True
     _stub(monkeypatch, social={"quality_authors": 4, "authors": 9})
     tg = FakeTG()
     agents.evaluate(coin(), cfg, store, tg, None, 0.0, None, lane="trending")
