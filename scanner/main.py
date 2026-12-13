@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 
-from . import agents, alerts, legit, narratives as nar, premigration, tracker, wallets
+from . import agents, alerts, journal, legit, narratives as nar, premigration, tracker, wallets
 from .config import load_config
 from .sources import pumpportal, x_twitter
 from .store import Store
@@ -49,6 +49,10 @@ def run_once(cfg, store, tg, fast: bool = False) -> dict:
         tracker.maybe_report(cfg, store, tg)  # έλεγχος κάθε 30' + σύνοψη ημέρας
     except Exception:
         log.exception("tracker failed")
+    try:
+        journal.sync(store)  # κλειστά σήματα + διαδρομή τιμής → results/ (commit στο GitHub στο τέλος της βάρδιας)
+    except Exception:
+        log.exception("journal sync failed")
     try:
         agents.maybe_digest(cfg, store, tg)
     except Exception:

@@ -198,6 +198,21 @@ def _snapshots(v: dict, pct: float, mc: float, now: float) -> None:
             snap[name] = {"pct": round(pct, 1), "mc": mc}
 
 
+def _note_path(v: dict, pct: float, tp: float, sl: float, now: float) -> None:
+    """Διαδρομή της τιμής (λεπτά από το alert, %) και ο πρώτος χρόνος που φτάνει TP ή SL.
+    Όλα τα σημεία τα πρώτα 60′, μετά ένα ανά 15′. Οι πίνακες (board) παίρνουν μόνο τη διαδρομή."""
+    el = (now - v["ts"]) / 60
+    path = v.setdefault("path", [])
+    if not path or el <= 60 or int(el // 15) != int(path[-1][0] // 15):
+        path.append([round(el, 1), round(pct, 1)])
+    if v.get("lane") != "board":
+        hits = v.setdefault("hits", {})
+        if pct >= tp and "tp_min" not in hits:
+            hits["tp_min"] = round(el, 1)
+        if pct <= sl and "sl_min" not in hits:
+            hits["sl_min"] = round(el, 1)
+
+
 def update(cfg: dict, store) -> None:
     tc = _tc(cfg)
     if not tc.get("enabled", True):
@@ -236,6 +251,7 @@ def update(cfg: dict, store) -> None:
         v["peak_pct"] = max(v["peak_pct"], pct)
         v["trough_pct"] = min(v["trough_pct"], pct)
         _snapshots(v, pct, v["last_mc"], now)
+        _note_path(v, pct, tp, sl, now)
 
         if v.get("lane") == "board":  # παρακολούθηση: μόνο rug ή λήξη, για να μετράμε και τα 10×
             if pct <= rug_pct or (m.get("liq") or 0) < rug_liq:
