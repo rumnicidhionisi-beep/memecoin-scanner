@@ -78,7 +78,7 @@ x:
 
 # --- TikTok (μέσω Apify) ---------------------------------------
 tiktok:
-  enabled: true
+  enabled: false          # Δεκ 2026: κλειστό (Apify χωρίς υπόλοιπο, δεν το χρειαζόμαστε)
   every_minutes: 360          # κάθε 6 ώρες (~120 βίντεο/μέρα, για να χωράει στο budget του Apify)
   hashtags: [memecoin, pumpfun, memecoins]
   results_per_hashtag: 10
