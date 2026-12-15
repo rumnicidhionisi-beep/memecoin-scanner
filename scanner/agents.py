@@ -364,7 +364,8 @@ def trending_agent(cfg: dict, store, tg, stats: dict) -> None:
     for k in [k for k, t in seen.items() if now - t > 2 * 86400]:
         seen.pop(k, None)
     window = float(tc.get("recheck_hours", 6)) * 3600
-    addrs = [a for a in current if now - seen[a] <= window and not tracker.is_alert_tracked(store, a)]
+    # .get: ένα νόμισμα που έμεινε πάνω από 2 μέρες έχει ήδη σβηστεί από το `seen` παραπάνω
+    addrs = [a for a in current if now - seen.get(a, 0) <= window and not tracker.is_alert_tracked(store, a)]
     if not addrs:
         return
     active = [n for n in store.active_narratives(cfg.get("matching", {}).get("narrative_ttl_hours", 24))
